@@ -841,9 +841,21 @@ function App() {
       setIsPlaying(true); setIsPaused(false); setTtsStatus("Lettura...");
       setTimeout(() => {
         if (wordIdx === 0) {
-          const msPerWord = (text.length / words.length) * 55 / ttsSpeed;
+          // Fallback: estimate per-word timing with punctuation awareness
+          const punctPause = { '.': 1.6, '!': 1.5, '?': 1.5, ',': 1.2, ';': 1.3, ':': 1.3 };
+          const baseMs = 60 / ttsSpeed; // ms per character base
           let i = 0;
-          fallbackTimer = setInterval(() => { if (i < words.length) highlightWord(i++); else clearInterval(fallbackTimer); }, msPerWord);
+          const advanceWord = () => {
+            if (i >= words.length) return;
+            highlightWord(i);
+            const word = words[i];
+            const lastChar = word.slice(-1);
+            const pause = punctPause[lastChar] || 1.0;
+            const delay = (word.length + 1) * baseMs * pause;
+            i++;
+            fallbackTimer = setTimeout(advanceWord, delay);
+          };
+          advanceWord();
         }
       }, 300);
     };
