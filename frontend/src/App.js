@@ -425,17 +425,17 @@ function App() {
         pageHighlights.forEach(h => {
           if (h.className.startsWith('hl-')) {
             const colorMap = { 'hl-yellow': '#FBBF24', 'hl-green': '#34D399', 'hl-blue': '#60A5FA', 'hl-pink': '#F472B6' };
-            ctx.globalAlpha = 0.4;
+            ctx.globalAlpha = 0.45;
             ctx.fillStyle = colorMap[h.className] || '#FBBF24';
-            ctx.fillRect(h.x, h.y, h.w, h.h);
+            ctx.fillRect(h.x * scale, h.y * scale, h.w * scale, h.h * scale);
             ctx.globalAlpha = 1.0;
           } else if (h.className.startsWith('ul-')) {
             const ulColorMap = { 'ul-red': '#EF4444', 'ul-blue': '#3B82F6' };
             ctx.strokeStyle = ulColorMap[h.className] || '#EF4444';
             ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.moveTo(h.x, h.y + h.h);
-            ctx.lineTo(h.x + h.w, h.y + h.h);
+            ctx.moveTo(h.x * scale, (h.y + h.h) * scale);
+            ctx.lineTo((h.x + h.w) * scale, (h.y + h.h) * scale);
             ctx.stroke();
           }
         });
