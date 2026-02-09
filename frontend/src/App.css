@@ -402,10 +402,10 @@ body {
   opacity: 0.4;
 }
 
-.hl-box.hl-yellow { background: #FBBF24; }
-.hl-box.hl-green { background: #34D399; }
-.hl-box.hl-blue { background: #60A5FA; }
-.hl-box.hl-pink { background: #F472B6; }
+.hl-box.hl-yellow { background: #F59E0B; }
+.hl-box.hl-green { background: #10B981; }
+.hl-box.hl-blue { background: #3B82F6; }
+.hl-box.hl-pink { background: #EC4899; }
 
 .hl-box.ul-red {
   background: transparent;
