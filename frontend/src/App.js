@@ -43,7 +43,7 @@ const TTS_VOICES = [
 const STORAGE_KEY = "pdf-dsa-annotations";
 
 // ── PDF Page Component ──
-const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights, isDrawingMode, isHighlighterMode, penColor, penSize, highlighterColor, onDrawingUpdate, onTextLayerReady }) => {
+const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights, isDrawingMode, isHighlighterMode, penColor, penSize, highlighterColor, highlighterSize, onDrawingUpdate, onTextLayerReady }) => {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const drawCanvasRef = useRef(null);
