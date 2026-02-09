@@ -1073,6 +1073,13 @@ function App() {
                           <span className="swatch-inner" style={{ backgroundColor: c.color }} />
                         </button>
                       ))}
+                      <span className="sep" />
+                      <span className="pill">Spessore:</span>
+                      <input type="range" min="8" max="40" value={highlighterSize}
+                        onChange={(e) => setHighlighterSize(parseInt(e.target.value))}
+                        className="pen-size" data-testid="highlighter-size-slider"
+                        aria-label="Spessore evidenziatore" />
+                      <span className="pill" data-testid="highlighter-size-value">{highlighterSize}px</span>
                     </div>
                   )}
                   {(isDrawingMode || isHighlighterMode) && (
