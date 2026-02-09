@@ -399,7 +399,7 @@ body {
 .hl-box {
   position: absolute;
   border-radius: 2px;
-  opacity: 0.4;
+  opacity: 0.5;
 }
 
 .hl-box.hl-yellow { background: #F59E0B; }
