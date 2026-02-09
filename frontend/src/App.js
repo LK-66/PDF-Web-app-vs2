@@ -219,6 +219,7 @@ function App() {
   const [penColor, setPenColor] = useState("#EF4444");
   const [penSize, setPenSize] = useState(3);
   const [highlighterColor, setHighlighterColor] = useState("#FBBF24");
+  const [highlighterSize, setHighlighterSize] = useState(20);
 
   const [viewerWidth, setViewerWidth] = useState(55);
   const isResizing = useRef(false);
