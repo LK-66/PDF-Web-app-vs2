@@ -648,8 +648,10 @@ function App() {
         const newHighlights = rects.map((r) => ({
           id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
           page, className,
-          x: r.left - pageRect.left, y: r.top - pageRect.top,
-          w: r.width, h: r.height,
+          x: (r.left - pageRect.left) / scale,
+          y: (r.top - pageRect.top) / scale,
+          w: r.width / scale,
+          h: r.height / scale,
         }));
         setViewerHighlights(prev => [...prev, ...newHighlights]);
         lastSelectionRef.current = null;
