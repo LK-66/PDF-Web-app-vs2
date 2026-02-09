@@ -136,36 +136,88 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
     e.preventDefault();
     isDrawingRef.current = true;
     const { x, y } = getCoordinates(e);
-    const ctx = drawCanvasRef.current.getContext('2d');
+
     if (isHighlighterMode) {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.08;
-      ctx.strokeStyle = highlighterColor;
-      ctx.lineWidth = highlighterSize;
+      // Create a temp offscreen canvas matching draw canvas size
+      const dc = drawCanvasRef.current;
+      const tmp = document.createElement('canvas');
+      tmp.width = dc.width;
+      tmp.height = dc.height;
+      tempCanvasRef.current = tmp;
+      const tctx = tmp.getContext('2d');
+      tctx.strokeStyle = highlighterColor;
+      tctx.lineWidth = highlighterSize;
+      tctx.lineCap = 'round';
+      tctx.lineJoin = 'round';
+      tctx.globalAlpha = 1.0;
+      tctx.beginPath();
+      tctx.moveTo(x, y);
     } else {
+      const ctx = drawCanvasRef.current.getContext('2d');
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1.0;
       ctx.strokeStyle = penColor;
       ctx.lineWidth = penSize;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
     }
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
   };
 
   const draw = (e) => {
     if (!isDrawingRef.current || !drawCanvasRef.current) return;
     e.preventDefault();
     const { x, y } = getCoordinates(e);
-    const ctx = drawCanvasRef.current.getContext('2d');
-    ctx.lineTo(x, y);
-    ctx.stroke();
+
+    if (isHighlighterMode && tempCanvasRef.current) {
+      const tctx = tempCanvasRef.current.getContext('2d');
+      tctx.lineTo(x, y);
+      tctx.stroke();
+      // Show live preview: redraw main canvas + temp overlay
+      const dc = drawCanvasRef.current;
+      const ctx = dc.getContext('2d');
+      // Restore previous drawings state
+      ctx.clearRect(0, 0, dc.width, dc.height);
+      if (drawings[pageNum]) {
+        const img = new window.Image();
+        img.src = drawings[pageNum];
+        // Sync draw — img is likely cached from render
+        if (img.complete) ctx.drawImage(img, 0, 0);
+      }
+      // Draw temp canvas with low alpha for preview
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(tempCanvasRef.current, 0, 0);
+      ctx.globalAlpha = 1.0;
+    } else {
+      const ctx = drawCanvasRef.current.getContext('2d');
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
   };
 
   const stopDrawing = () => {
-    if (isDrawingRef.current && drawCanvasRef.current) {
-      isDrawingRef.current = false;
+    if (!isDrawingRef.current || !drawCanvasRef.current) return;
+    isDrawingRef.current = false;
+
+    if (isHighlighterMode && tempCanvasRef.current) {
+      // Composite temp canvas onto main drawing canvas with controlled alpha
+      const dc = drawCanvasRef.current;
+      const ctx = dc.getContext('2d');
+      ctx.clearRect(0, 0, dc.width, dc.height);
+      // Redraw existing drawings
+      if (drawings[pageNum]) {
+        const img = new window.Image();
+        img.src = drawings[pageNum];
+        if (img.complete) ctx.drawImage(img, 0, 0);
+      }
+      // Merge the highlighter stroke with uniform alpha (no overlap buildup)
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(tempCanvasRef.current, 0, 0);
+      ctx.globalAlpha = 1.0;
+      tempCanvasRef.current = null;
+      onDrawingUpdate(pageNum, dc.toDataURL());
+    } else {
       const ctx = drawCanvasRef.current.getContext('2d');
       ctx.closePath();
       ctx.globalAlpha = 1.0;
