@@ -2,6 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import { jsPDF } from "jspdf";
 import axios from "axios";
+import {
+  FileText, Upload, ZoomIn, ZoomOut, Maximize2, Trash2,
+  Highlighter, Pen, Eraser, Copy, Download, Image,
+  Play, Pause, Square, SkipForward, Volume2, BookOpen,
+  Save, FileDown, FileUp, Info, Lightbulb, ScanSearch,
+  ChevronDown, X, MousePointer2
+} from "lucide-react";
 import "@/App.css";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
@@ -10,30 +17,33 @@ const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 const HIGHLIGHT_COLORS = [
-  { name: "yellow", class: "hl-yellow", color: "#ffeb3b" },
-  { name: "green", class: "hl-green", color: "#4caf50" },
-  { name: "blue", class: "hl-blue", color: "#03a9f4" },
-  { name: "pink", class: "hl-pink", color: "#e91e8c" },
+  { name: "yellow", class: "hl-yellow", color: "#FBBF24" },
+  { name: "green", class: "hl-green", color: "#34D399" },
+  { name: "blue", class: "hl-blue", color: "#60A5FA" },
+  { name: "pink", class: "hl-pink", color: "#F472B6" },
 ];
 
 const UNDERLINE_COLORS = [
-  { name: "red", class: "ul-red", color: "#d32f2f" },
-  { name: "blue", class: "ul-blue", color: "#1976d2" },
+  { name: "red", class: "ul-red", color: "#EF4444" },
+  { name: "blue", class: "ul-blue", color: "#3B82F6" },
 ];
 
 const TTS_VOICES = [
-  { id: "nova", name: "Nova" },
-  { id: "alloy", name: "Alloy" },
-  { id: "echo", name: "Echo" },
-  { id: "fable", name: "Fable" },
-  { id: "onyx", name: "Onyx" },
-  { id: "shimmer", name: "Shimmer" },
+  { id: "nova", name: "Nova", desc: "Calda" },
+  { id: "alloy", name: "Alloy", desc: "Neutra" },
+  { id: "ash", name: "Ash", desc: "Morbida" },
+  { id: "coral", name: "Coral", desc: "Narrativa" },
+  { id: "echo", name: "Echo", desc: "Maschile" },
+  { id: "fable", name: "Fable", desc: "Espressiva" },
+  { id: "onyx", name: "Onyx", desc: "Profonda" },
+  { id: "sage", name: "Sage", desc: "Chiara" },
+  { id: "shimmer", name: "Shimmer", desc: "Vivace" },
 ];
 
 const STORAGE_KEY = "pdf-dsa-annotations";
 
-// PDF Page Component
-const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights, isDrawingMode, penColor, penSize, onDrawingUpdate, onTextLayerReady }) => {
+// ── PDF Page Component ──
+const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights, isDrawingMode, isHighlighterMode, penColor, penSize, highlighterColor, onDrawingUpdate, onTextLayerReady }) => {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const drawCanvasRef = useRef(null);
@@ -43,73 +53,52 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
 
   useEffect(() => {
     let isMounted = true;
-    
     const render = async () => {
       if (!pdfDoc || !canvasRef.current) return;
-      
-      if (renderTaskRef.current) {
-        try { renderTaskRef.current.cancel(); } catch (e) {}
-      }
-      
+      if (renderTaskRef.current) { try { renderTaskRef.current.cancel(); } catch (e) {} }
       try {
         const page = await pdfDoc.getPage(pageNum);
         if (!isMounted) return;
-        
         const viewport = page.getViewport({ scale });
         const canvas = canvasRef.current;
         const ctx = canvas.getContext('2d');
-        
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        
         renderTaskRef.current = page.render({ canvasContext: ctx, viewport });
         await renderTaskRef.current.promise;
-        
         if (!isMounted) return;
-        
-        // Setup drawing canvas
+
         if (drawCanvasRef.current) {
           drawCanvasRef.current.width = viewport.width;
           drawCanvasRef.current.height = viewport.height;
           if (drawings[pageNum]) {
-            const img = new Image();
+            const img = new window.Image();
             img.onload = () => {
-              if (drawCanvasRef.current) {
-                drawCanvasRef.current.getContext('2d').drawImage(img, 0, 0);
-              }
+              if (drawCanvasRef.current) drawCanvasRef.current.getContext('2d').drawImage(img, 0, 0);
             };
             img.src = drawings[pageNum];
           }
         }
-        
-        // Text layer - use PDF.js official renderer for accurate selection
+
         if (textLayerRef.current) {
           textLayerRef.current.innerHTML = "";
           textLayerRef.current.style.width = viewport.width + "px";
           textLayerRef.current.style.height = viewport.height + "px";
-          // Set the required CSS variable for PDF.js text layer
           textLayerRef.current.style.setProperty('--scale-factor', scale);
-
           const textContent = await page.getTextContent();
           if (!isMounted) return;
-
           const hasText = textContent.items.some((item) => item.str && item.str.trim());
 
-          // Use official PDF.js renderTextLayer for accurate text selection
           if (pdfjsLib.renderTextLayer) {
             const task = pdfjsLib.renderTextLayer({
-              textContentSource: textContent, // Use textContentSource instead of deprecated textContent
+              textContentSource: textContent,
               container: textLayerRef.current,
               viewport,
               textDivs: [],
             });
-
-            // renderTextLayer can return { promise } or directly a Promise depending on build
             if (task?.promise) await task.promise;
             else await task;
           } else {
-            // Fallback: manual text layer creation
-            console.warn("pdfjsLib.renderTextLayer not available");
             textContent.items.forEach(item => {
               if (!item.str) return;
               const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
@@ -122,27 +111,14 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
               textLayerRef.current.appendChild(span);
             });
           }
-
-          if (onTextLayerReady) {
-            onTextLayerReady(pageNum, !hasText);
-          }
+          if (onTextLayerReady) onTextLayerReady(pageNum, !hasText);
         }
-
       } catch (err) {
-        if (err.name !== 'RenderingCancelledException') {
-          console.error('Render error page', pageNum, err);
-        }
+        if (err.name !== 'RenderingCancelledException') console.error('Render error page', pageNum, err);
       }
     };
-    
     render();
-    
-    return () => {
-      isMounted = false;
-      if (renderTaskRef.current) {
-        try { renderTaskRef.current.cancel(); } catch (e) {}
-      }
-    };
+    return () => { isMounted = false; if (renderTaskRef.current) { try { renderTaskRef.current.cancel(); } catch (e) {} } };
   }, [pdfDoc, pageNum, scale, drawings, onTextLayerReady]);
 
   const getCoordinates = (e) => {
@@ -154,13 +130,23 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
   };
 
   const startDrawing = (e) => {
-    if (!isDrawingMode || !drawCanvasRef.current) return;
+    if (!isDrawingMode && !isHighlighterMode) return;
+    if (!drawCanvasRef.current) return;
     e.preventDefault();
     isDrawingRef.current = true;
     const { x, y } = getCoordinates(e);
     const ctx = drawCanvasRef.current.getContext('2d');
-    ctx.strokeStyle = penColor;
-    ctx.lineWidth = penSize;
+    if (isHighlighterMode) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.3;
+      ctx.strokeStyle = highlighterColor;
+      ctx.lineWidth = 20;
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1.0;
+      ctx.strokeStyle = penColor;
+      ctx.lineWidth = penSize;
+    }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -179,45 +165,33 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
   const stopDrawing = () => {
     if (isDrawingRef.current && drawCanvasRef.current) {
       isDrawingRef.current = false;
-      drawCanvasRef.current.getContext('2d').closePath();
+      const ctx = drawCanvasRef.current.getContext('2d');
+      ctx.closePath();
+      ctx.globalAlpha = 1.0;
+      ctx.globalCompositeOperation = 'source-over';
       onDrawingUpdate(pageNum, drawCanvasRef.current.toDataURL());
     }
   };
+
+  const isActive = isDrawingMode || isHighlighterMode;
 
   return (
     <div ref={containerRef} className="page-wrapper" data-page={pageNum} data-testid={`pdf-page-${pageNum}`}>
       <div className="page-number-badge">Pag. {pageNum}</div>
       <canvas ref={canvasRef} className="pdf-canvas" />
-      <div 
-        ref={textLayerRef} 
-        className={`text-layer ${isDrawingMode ? 'drawing-mode' : ''}`}
-      />
+      <div ref={textLayerRef} className={`text-layer ${isActive ? 'drawing-mode' : ''}`} />
       <div className="hl-overlay">
-        {viewerHighlights
-          .filter(h => h.page === pageNum)
-          .map(h => (
-            <div
-              key={h.id}
-              className={`hl-box ${h.className}`}
-              style={{
-                left: h.x,
-                top: h.y,
-                width: h.w,
-                height: h.h,
-              }}
-            />
-          ))}
+        {viewerHighlights.filter(h => h.page === pageNum).map(h => (
+          <div key={h.id} className={`hl-box ${h.className}`}
+            style={{ left: h.x, top: h.y, width: h.w, height: h.h }} />
+        ))}
       </div>
-      <canvas
-        ref={drawCanvasRef}
-        className={`drawing-canvas ${isDrawingMode ? 'active' : ''}`}
-        onMouseDown={startDrawing}
-        onMouseMove={draw}
-        onMouseUp={stopDrawing}
-        onMouseLeave={stopDrawing}
-        onTouchStart={startDrawing}
-        onTouchMove={draw}
-        onTouchEnd={stopDrawing}
+      <canvas ref={drawCanvasRef}
+        className={`drawing-canvas ${isActive ? 'active' : ''}`}
+        style={isHighlighterMode ? { cursor: 'url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'24\' height=\'24\' viewBox=\'0 0 24 24\'><rect x=\'4\' y=\'8\' width=\'16\' height=\'8\' rx=\'2\' fill=\'%23FBBF24\' opacity=\'0.5\'/></svg>") 12 12, crosshair' } : undefined}
+        onMouseDown={startDrawing} onMouseMove={draw}
+        onMouseUp={stopDrawing} onMouseLeave={stopDrawing}
+        onTouchStart={startDrawing} onTouchMove={draw} onTouchEnd={stopDrawing}
       />
     </div>
   );
@@ -232,11 +206,14 @@ function App() {
   const [drawings, setDrawings] = useState({});
   const [pageNumbers, setPageNumbers] = useState([]);
   const [scannedPages, setScannedPages] = useState({});
-  const [viewerHighlights, setViewerHighlights] = useState([]);  // Overlay highlights per il viewer
-  
+  const [viewerHighlights, setViewerHighlights] = useState([]);
+
+  // Drawing modes
   const [isDrawingMode, setIsDrawingMode] = useState(false);
-  const [penColor, setPenColor] = useState("#ff5555");
+  const [isHighlighterMode, setIsHighlighterMode] = useState(false);
+  const [penColor, setPenColor] = useState("#EF4444");
   const [penSize, setPenSize] = useState(3);
+  const [highlighterColor, setHighlighterColor] = useState("#FBBF24");
 
   const [viewerWidth, setViewerWidth] = useState(55);
   const isResizing = useRef(false);
@@ -255,26 +232,20 @@ function App() {
   const [useBrowserTTS, setUseBrowserTTS] = useState(true);
   const [browserVoices, setBrowserVoices] = useState([]);
   const [selectedBrowserVoice, setSelectedBrowserVoice] = useState("");
-  
+
   const [ocrLoading, setOcrLoading] = useState(false);
   const [savedAnnotations, setSavedAnnotations] = useState([]);
-  
+
   const audioRef = useRef(null);
   const wordsArrayRef = useRef([]);
   const viewerRef = useRef(null);
   const fileInputRef = useRef(null);
-  const lastSelectionRef = useRef(null);  // Salva ultima selezione valida
+  const lastSelectionRef = useRef(null);
 
-  // Load saved annotations from localStorage
+  // Load saved annotations
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        setSavedAnnotations(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to load saved annotations", e);
-      }
-    }
+    if (saved) { try { setSavedAnnotations(JSON.parse(saved)); } catch (e) {} }
   }, []);
 
   useEffect(() => {
@@ -290,44 +261,28 @@ function App() {
     return () => window.speechSynthesis?.removeEventListener('voiceschanged', loadVoices);
   }, []);
 
-  // Salva la selezione quando l'utente rilascia il mouse ovunque nel documento
+  // Save selection on mouseup
   useEffect(() => {
-    const handleMouseUp = (e) => {
-      // Breve delay per permettere alla selezione di stabilizzarsi
+    const handleMouseUp = () => {
       setTimeout(() => {
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return;
-        
         const selectedText = selection.toString();
-        if (!selectedText || selectedText.trim().length === 0) {
-          return; // Non cancellare la selezione salvata se non c'è nuova selezione
-        }
-        
+        if (!selectedText || selectedText.trim().length === 0) return;
         const range = selection.getRangeAt(0);
         const isInEditor = editorRef.current?.contains(range.commonAncestorContainer);
         const isInViewer = viewerRef.current?.contains(range.commonAncestorContainer);
-        
         if (isInEditor || isInViewer) {
-          // Clona il range per preservarlo anche quando la selezione viene persa
-          const clonedRange = range.cloneRange();
-          lastSelectionRef.current = {
-            range: clonedRange,
-            text: selectedText,
-            isEditor: isInEditor
-          };
+          lastSelectionRef.current = { range: range.cloneRange(), text: selectedText, isEditor: isInEditor };
           setHasSelection(true);
         }
       }, 10);
     };
-    
-    // Usa document per catturare tutti i mouseup
     document.addEventListener('mouseup', handleMouseUp);
-    
-    return () => {
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
+    return () => document.removeEventListener('mouseup', handleMouseUp);
   }, []);
 
+  // Resizer logic
   useEffect(() => {
     const handleMouseMove = (e) => {
       if (!isResizing.current) return;
@@ -337,17 +292,10 @@ function App() {
       const percentage = ((e.clientX - rect.left) / rect.width) * 100;
       if (percentage > 25 && percentage < 75) setViewerWidth(percentage);
     };
-    const handleMouseUp = () => { 
-      isResizing.current = false; 
-      document.body.style.cursor = ''; 
-      document.body.style.userSelect = ''; 
-    };
+    const handleMouseUp = () => { isResizing.current = false; document.body.style.cursor = ''; document.body.style.userSelect = ''; };
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
-    return () => { 
-      document.removeEventListener('mousemove', handleMouseMove); 
-      document.removeEventListener('mouseup', handleMouseUp); 
-    };
+    return () => { document.removeEventListener('mousemove', handleMouseMove); document.removeEventListener('mouseup', handleMouseUp); };
   }, []);
 
   const handleDrawingUpdate = useCallback((pageNum, dataUrl) => {
@@ -370,6 +318,7 @@ function App() {
       setScale(1.0);
       setDrawings({});
       setScannedPages({});
+      setViewerHighlights([]);
       setPdfStatus(`PDF caricato - ${doc.numPages} pagine`);
     } catch (err) {
       console.error("Load PDF error:", err);
@@ -378,112 +327,119 @@ function App() {
   };
 
   const deletePdf = () => {
-    setPdfDoc(null);
-    setPdfFile(null);
-    setNumPages(0);
-    setPageNumbers([]);
-    setDrawings({});
-    setScannedPages({});
+    setPdfDoc(null); setPdfFile(null); setNumPages(0); setPageNumbers([]);
+    setDrawings({}); setScannedPages({}); setViewerHighlights([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setPdfStatus("PDF eliminato - Carica un nuovo PDF");
-    if (isDrawingMode) setIsDrawingMode(false);
+    setIsDrawingMode(false); setIsHighlighterMode(false);
   };
 
   const zoomIn = () => setScale(s => Math.min(3, s + 0.15));
   const zoomOut = () => setScale(s => Math.max(0.3, s - 0.15));
-  
+
   const fitWidth = async () => {
     if (!pdfDoc || !viewerRef.current) return;
     const page = await pdfDoc.getPage(1);
     const viewport = page.getViewport({ scale: 1.0 });
-    const s = Math.max(0.3, Math.min(3, (viewerRef.current.clientWidth - 40) / viewport.width));
-    setScale(s);
+    setScale(Math.max(0.3, Math.min(3, (viewerRef.current.clientWidth - 40) / viewport.width)));
   };
 
   const clearAllDrawings = () => setDrawings({});
 
-  // OCR function for scanned pages
+  const toggleDrawing = () => {
+    if (isDrawingMode) { setIsDrawingMode(false); }
+    else { setIsDrawingMode(true); setIsHighlighterMode(false); }
+  };
+
+  const toggleHighlighter = () => {
+    if (isHighlighterMode) { setIsHighlighterMode(false); }
+    else { setIsHighlighterMode(true); setIsDrawingMode(false); }
+  };
+
+  // ── OCR ──
   const runOCR = async (pageNum) => {
     if (!pdfDoc) return;
     setOcrLoading(true);
     setPdfStatus(`OCR in corso per pagina ${pageNum}...`);
-    
     try {
       const page = await pdfDoc.getPage(pageNum);
       const viewport = page.getViewport({ scale: 2.0 });
-      
       const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
+      canvas.width = viewport.width; canvas.height = viewport.height;
       const ctx = canvas.getContext('2d');
-      
       await page.render({ canvasContext: ctx, viewport }).promise;
-      
       const imageData = canvas.toDataURL('image/jpeg', 0.9);
       const base64 = imageData.replace(/^data:image\/jpeg;base64,/, '');
-      
-      const response = await axios.post(`${API}/ocr`, {
-        image_base64: base64,
-        page_number: pageNum
-      });
-      
+      const response = await axios.post(`${API}/ocr`, { image_base64: base64, page_number: pageNum });
       if (response.data.success && response.data.text) {
         if (editorRef.current) {
-          editorRef.current.innerHTML += `<div><strong>— OCR Pagina ${pageNum} —</strong></div><div>${response.data.text.replace(/\n/g, '<br>')}</div><br>`;
+          editorRef.current.innerHTML += `<div><strong>--- OCR Pagina ${pageNum} ---</strong></div><div>${response.data.text.replace(/\n/g, '<br>')}</div><br>`;
         }
         setPdfStatus(`OCR completato - Pagina ${pageNum}`);
-      } else {
-        setPdfStatus("OCR: nessun testo rilevato");
-      }
+      } else { setPdfStatus("OCR: nessun testo rilevato"); }
     } catch (err) {
       console.error("OCR error:", err);
       setPdfStatus(`Errore OCR: ${err.message}`);
-    } finally {
-      setOcrLoading(false);
-    }
+    } finally { setOcrLoading(false); }
   };
 
   const runOCRAllPages = async () => {
     if (!pdfDoc) return;
     setOcrLoading(true);
-    
     for (let i = 1; i <= numPages; i++) {
       setPdfStatus(`OCR pagina ${i}/${numPages}...`);
       await runOCR(i);
     }
-    
     setOcrLoading(false);
     setPdfStatus("OCR completato per tutte le pagine");
   };
 
-  // Export PDF with annotations
+  // ── Export PDF with annotations (highlights + drawings) ──
   const exportPdfWithAnnotations = async () => {
     if (!pdfDoc) return;
-    setPdfStatus("Esportazione PDF...");
-    
+    setPdfStatus("Esportazione PDF con annotazioni...");
     try {
       const pdf = new jsPDF();
       const pageWrappers = document.querySelectorAll('.page-wrapper');
-      
       for (let i = 0; i < pageWrappers.length; i++) {
         const wrapper = pageWrappers[i];
         const pdfCanvas = wrapper.querySelector('.pdf-canvas');
         const drawCanvas = wrapper.querySelector('.drawing-canvas');
-        
         if (!pdfCanvas) continue;
-        
-        // Combine PDF canvas and drawing canvas
+
         const combined = document.createElement('canvas');
         combined.width = pdfCanvas.width;
         combined.height = pdfCanvas.height;
         const ctx = combined.getContext('2d');
+        // 1) Draw original PDF
         ctx.drawImage(pdfCanvas, 0, 0);
+
+        // 2) Draw highlight overlays
+        const pageNum = parseInt(wrapper.getAttribute('data-page'), 10);
+        const pageHighlights = viewerHighlights.filter(h => h.page === pageNum);
+        pageHighlights.forEach(h => {
+          if (h.className.startsWith('hl-')) {
+            const colorMap = { 'hl-yellow': '#FBBF24', 'hl-green': '#34D399', 'hl-blue': '#60A5FA', 'hl-pink': '#F472B6' };
+            ctx.globalAlpha = 0.4;
+            ctx.fillStyle = colorMap[h.className] || '#FBBF24';
+            ctx.fillRect(h.x, h.y, h.w, h.h);
+            ctx.globalAlpha = 1.0;
+          } else if (h.className.startsWith('ul-')) {
+            const ulColorMap = { 'ul-red': '#EF4444', 'ul-blue': '#3B82F6' };
+            ctx.strokeStyle = ulColorMap[h.className] || '#EF4444';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(h.x, h.y + h.h);
+            ctx.lineTo(h.x + h.w, h.y + h.h);
+            ctx.stroke();
+          }
+        });
+
+        // 3) Draw freehand drawings
         if (drawCanvas) ctx.drawImage(drawCanvas, 0, 0);
-        
+
         const imgData = combined.toDataURL('image/jpeg', 0.92);
-        
         if (i > 0) pdf.addPage();
-        
         const pageWidth = pdf.internal.pageSize.getWidth();
         const pageHeight = pdf.internal.pageSize.getHeight();
         const ratio = Math.min(pageWidth / combined.width, pageHeight / combined.height);
@@ -491,12 +447,11 @@ function App() {
         const imgHeight = combined.height * ratio;
         const x = (pageWidth - imgWidth) / 2;
         const y = (pageHeight - imgHeight) / 2;
-        
         pdf.addImage(imgData, 'JPEG', x, y, imgWidth, imgHeight);
       }
-      
-      pdf.save('documento-annotato.pdf');
-      setPdfStatus("PDF esportato con successo");
+      const fileName = pdfFile?.name ? pdfFile.name.replace('.pdf', '-annotato.pdf') : 'documento-annotato.pdf';
+      pdf.save(fileName);
+      setPdfStatus("PDF esportato con annotazioni");
     } catch (err) {
       console.error("Export error:", err);
       setPdfStatus(`Errore esportazione: ${err.message}`);
@@ -510,10 +465,20 @@ function App() {
       const drawCanvas = wrapper.querySelector('.drawing-canvas');
       if (!pdfCanvas) return;
       const combined = document.createElement('canvas');
-      combined.width = pdfCanvas.width;
-      combined.height = pdfCanvas.height;
+      combined.width = pdfCanvas.width; combined.height = pdfCanvas.height;
       const ctx = combined.getContext('2d');
       ctx.drawImage(pdfCanvas, 0, 0);
+      // Draw highlights
+      const pageNum = parseInt(wrapper.getAttribute('data-page'), 10);
+      viewerHighlights.filter(h => h.page === pageNum).forEach(h => {
+        if (h.className.startsWith('hl-')) {
+          const colorMap = { 'hl-yellow': '#FBBF24', 'hl-green': '#34D399', 'hl-blue': '#60A5FA', 'hl-pink': '#F472B6' };
+          ctx.globalAlpha = 0.4;
+          ctx.fillStyle = colorMap[h.className] || '#FBBF24';
+          ctx.fillRect(h.x, h.y, h.w, h.h);
+          ctx.globalAlpha = 1.0;
+        }
+      });
       if (drawCanvas) ctx.drawImage(drawCanvas, 0, 0);
       const link = document.createElement('a');
       link.download = `pagina_${i + 1}.png`;
@@ -523,62 +488,85 @@ function App() {
     setPdfStatus(`Esportate ${numPages} pagine PNG`);
   };
 
+  // ── Improved Text Extraction ──
   const extractAllText = async () => {
     if (!pdfDoc) return "";
     let fullText = "";
-    
     for (let i = 1; i <= pdfDoc.numPages; i++) {
       const page = await pdfDoc.getPage(i);
       const content = await page.getTextContent();
       let text = "";
       let lastItem = null;
-      
+
       content.items.forEach(item => {
         if (!item.str) return;
-        
         const y = item.transform?.[5] || 0;
         const x = item.transform?.[4] || 0;
-        const height = item.height || 12;
-        
+        const height = item.height || item.transform ? Math.sqrt(item.transform[0] ** 2 + item.transform[1] ** 2) : 12;
+        const width = item.width || 0;
+
         if (lastItem) {
           const lastY = lastItem.transform?.[5] || 0;
           const lastX = lastItem.transform?.[4] || 0;
           const lastWidth = lastItem.width || 0;
+          const lastHeight = lastItem.height || (lastItem.transform ? Math.sqrt(lastItem.transform[0] ** 2 + lastItem.transform[1] ** 2) : 12);
           const lastEndX = lastX + lastWidth;
-          
-          // New line detection - if Y position changed significantly
           const yDiff = Math.abs(y - lastY);
-          if (yDiff > height * 0.5) {
-            // It's a new line
+
+          if (yDiff > Math.min(height, lastHeight) * 0.35) {
+            // New line
             if (text.endsWith("-")) {
-              // Hyphenated word - remove hyphen and continue
-              text = text.slice(0, -1);
-            } else if (!text.endsWith("\n") && !text.endsWith(" ")) {
-              text += " "; // Add space for line wrap
+              text = text.slice(0, -1); // Join hyphenated words
+            } else {
+              text += "\n";
             }
           } else {
-            // Same line - check for space between words
+            // Same line - detect word gaps
             const gap = x - lastEndX;
-            const spaceWidth = height * 0.3; // Approximate space width
-            
-            if (gap > spaceWidth && !text.endsWith(" ") && !text.endsWith("\n")) {
+            const avgCharWidth = lastWidth / Math.max(lastItem.str.length, 1);
+            const spaceThreshold = avgCharWidth * 0.4;
+            if (gap > spaceThreshold && !text.endsWith(" ") && !text.endsWith("\n")) {
               text += " ";
             }
           }
         }
-        
         text += item.str;
         lastItem = item;
       });
-      
-      // Post-process: fix common issues
-      let cleanedText = text
-        .replace(/\s+/g, ' ')           // Multiple spaces to single
-        .replace(/([a-zàèìòù])([A-Z])/g, '$1 $2')  // Add space before capital after lowercase
-        .replace(/(\w)-\s+(\w)/g, '$1$2')  // Remove space after hyphen in words
-        .trim();
-      
-      if (cleanedText) fullText += `— Pagina ${i} —\n${cleanedText}\n\n`;
+
+      // Post-process: clean up while preserving structure
+      let lines = text.split('\n');
+      let cleanedLines = lines.map(line => {
+        return line
+          .replace(/\s{2,}/g, ' ')  // Multiple spaces -> single
+          .trim();
+      }).filter(line => line.length > 0);
+
+      // Rejoin lines intelligently
+      let result = '';
+      for (let j = 0; j < cleanedLines.length; j++) {
+        const line = cleanedLines[j];
+        const nextLine = cleanedLines[j + 1];
+
+        result += line;
+
+        if (nextLine) {
+          // Check if line ends with sentence-ending punctuation
+          const endsWithPunctuation = /[.!?:;]$/.test(line);
+          // Check if next line starts with uppercase (new paragraph/sentence)
+          const nextStartsUpper = /^[A-ZÀÈÌÒÙÁÉÍÓÚ]/.test(nextLine);
+          // Check if line is very short (likely a title or heading)
+          const isShortLine = line.length < 40;
+
+          if (endsWithPunctuation || (nextStartsUpper && isShortLine)) {
+            result += '\n';
+          } else {
+            result += ' ';
+          }
+        }
+      }
+
+      if (result.trim()) fullText += `--- Pagina ${i} ---\n${result.trim()}\n\n`;
     }
     return fullText;
   };
@@ -594,34 +582,32 @@ function App() {
     if (!pdfDoc || !editorRef.current) return;
     const page = await pdfDoc.getPage(pageNum);
     const content = await page.getTextContent();
-    let text = "", lastY = null, lastX = null;
-    
+    let text = "", lastY = null, lastX = null, lastWidth = 0, lastStr = "";
+
     content.items.forEach(item => {
       if (!item.str) return;
-      
       const y = item.transform?.[5];
       const x = item.transform?.[4];
       const width = item.width || 0;
-      
-      if (lastY !== null && Math.abs(y - lastY) > 5) {
-        if (text.endsWith("-")) {
-          text = text.slice(0, -1);
-        } else {
-          text += "\n";
-        }
-      } else if (lastX !== null && x > lastX + 3) {
-        if (!text.endsWith(" ") && !text.endsWith("\n")) {
+      const height = item.height || (item.transform ? Math.sqrt(item.transform[0] ** 2 + item.transform[1] ** 2) : 12);
+
+      if (lastY !== null && Math.abs(y - lastY) > height * 0.35) {
+        if (text.endsWith("-")) { text = text.slice(0, -1); }
+        else { text += "\n"; }
+      } else if (lastX !== null) {
+        const gap = x - (lastX + lastWidth);
+        const avgCharWidth = lastWidth / Math.max(lastStr.length, 1);
+        if (gap > avgCharWidth * 0.4 && !text.endsWith(" ") && !text.endsWith("\n")) {
           text += " ";
         }
       }
-      
+
       text += item.str;
-      lastY = y;
-      lastX = x + width;
+      lastY = y; lastX = x; lastWidth = width; lastStr = item.str;
     });
-    
-    const cleanedText = text.replace(/\s+/g, ' ').trim();
-    editorRef.current.innerHTML += `<div><strong>— Pagina ${pageNum} —</strong></div><div>${cleanedText.replace(/\n/g, '<br>')}</div><br>`;
+
+    const cleanedText = text.replace(/\s{2,}/g, ' ').trim();
+    editorRef.current.innerHTML += `<div><strong>--- Pagina ${pageNum} ---</strong></div><div>${cleanedText.replace(/\n/g, '<br>')}</div><br>`;
     setPdfStatus(`Pagina ${pageNum} copiata nell'editor`);
   };
 
@@ -636,138 +622,83 @@ function App() {
     selection.removeAllRanges();
   };
 
-  // Applica formattazione usando la selezione salvata
+  // ── Formatting (highlights/underline) ──
   const applyFormatting = (className, containerType) => {
     const saved = lastSelectionRef.current;
-    
-    if (!saved || !saved.text || !saved.range) {
-      console.log("Nessuna selezione salvata valida");
-      return;
-    }
-    
+    if (!saved || !saved.text || !saved.range) return;
     const isEditorTarget = containerType === 'editor';
-    if (saved.isEditor !== isEditorTarget) {
-      console.log("Selezione in container diverso:", saved.isEditor ? 'editor' : 'viewer', '!=', containerType);
-      return;
-    }
-    
+    if (saved.isEditor !== isEditorTarget) return;
     const container = isEditorTarget ? editorRef.current : viewerRef.current;
     if (!container) return;
-    
+
     try {
-      // Per il viewer - usa overlay rettangolari precisi sulla selezione
       if (!isEditorTarget) {
         const range = saved.range;
-
-        // 1) trova la pagina (page-wrapper) che contiene la selezione
         const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
         const pageWrapper = startEl?.closest?.('.page-wrapper');
-
-        if (!pageWrapper) {
-          console.log("Selezione non dentro una pagina PDF");
-          lastSelectionRef.current = null;
-          window.getSelection()?.removeAllRanges();
-          return;
-        }
-
-        const pageNumAttr = pageWrapper.getAttribute('data-page');
-        const page = parseInt(pageNumAttr, 10) || 1;
-
-        // 2) rettangoli PRECISI della selezione (parola/porzione)
+        if (!pageWrapper) { lastSelectionRef.current = null; window.getSelection()?.removeAllRanges(); return; }
+        const page = parseInt(pageWrapper.getAttribute('data-page'), 10) || 1;
         const pageRect = pageWrapper.getBoundingClientRect();
-        const rects = Array.from(range.getClientRects())
-          .filter(r => r.width > 1 && r.height > 1);
-
-        // 3) crea highlight overlay per ogni rect (senza "allargare" a riga)
+        const rects = Array.from(range.getClientRects()).filter(r => r.width > 1 && r.height > 1);
         const newHighlights = rects.map((r) => ({
           id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-          page,
-          className,
-          x: r.left - pageRect.left,
-          y: r.top - pageRect.top,
-          w: r.width,
-          h: r.height,
+          page, className,
+          x: r.left - pageRect.left, y: r.top - pageRect.top,
+          w: r.width, h: r.height,
         }));
-
         setViewerHighlights(prev => [...prev, ...newHighlights]);
-
         lastSelectionRef.current = null;
         window.getSelection()?.removeAllRanges();
         return;
       }
-      
-      // Per l'editor - usa il range clonato per wrappare il testo
+
       const range = saved.range;
-      
-      // Verifica che il range sia ancora valido nell'editor
-      if (!container.contains(range.commonAncestorContainer)) {
-        console.log("Range non più valido nell'editor");
-        lastSelectionRef.current = null;
-        return;
-      }
-      
+      if (!container.contains(range.commonAncestorContainer)) { lastSelectionRef.current = null; return; }
       const wrapper = document.createElement("span");
       wrapper.className = className;
-      
-      // Estrai il contenuto e wrappalo
       const content = range.extractContents();
       wrapper.appendChild(content);
       range.insertNode(wrapper);
-      
       container.normalize();
-      
-    } catch (err) {
-      console.error("Errore formattazione:", err);
-    }
-    
+    } catch (err) { console.error("Errore formattazione:", err); }
     lastSelectionRef.current = null;
     window.getSelection()?.removeAllRanges();
   };
 
   const removeFormatting = (containerType) => {
-    const container = containerType === 'editor' ? editorRef.current : viewerRef.current;
+    if (containerType === 'viewer') { setViewerHighlights([]); return; }
+    const container = editorRef.current;
     const classes = [...HIGHLIGHT_COLORS.map(c => c.class), ...UNDERLINE_COLORS.map(c => c.class)];
-    
-    if (containerType === 'viewer') {
-      // Rimuovi tutti gli highlight overlay nel viewer
-      setViewerHighlights([]);
-      return;
-    }
-    
     container?.querySelectorAll('span').forEach(span => {
       if (classes.some(c => span.classList.contains(c))) {
         const parent = span.parentNode;
-        while (span.firstChild) {
-          parent.insertBefore(span.firstChild, span);
-        }
+        while (span.firstChild) parent.insertBefore(span.firstChild, span);
         parent.removeChild(span);
       }
     });
     container?.normalize();
   };
 
-  // Save annotations to localStorage
+  // ── Save/Load ──
   const saveAnnotations = () => {
-    const annotationData = {
+    const data = {
       id: Date.now().toString(),
       name: pdfFile?.name || "Documento",
       date: new Date().toLocaleDateString('it-IT'),
       editorContent: editorRef.current?.innerHTML || "",
-      drawings: drawings,
+      drawings, viewerHighlights,
       timestamp: Date.now()
     };
-    
-    const updated = [...savedAnnotations, annotationData];
+    const updated = [...savedAnnotations, data];
     setSavedAnnotations(updated);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    setPdfStatus("Annotazioni salvate localmente");
+    setPdfStatus("Annotazioni salvate");
   };
 
   const loadAnnotation = (annotation) => {
-    if (editorRef.current) {
-      editorRef.current.innerHTML = annotation.editorContent;
-    }
+    if (editorRef.current) editorRef.current.innerHTML = annotation.editorContent;
     setDrawings(annotation.drawings || {});
+    if (annotation.viewerHighlights) setViewerHighlights(annotation.viewerHighlights);
     setPdfStatus(`Annotazioni "${annotation.name}" caricate`);
   };
 
@@ -778,11 +709,7 @@ function App() {
   };
 
   const exportAnnotationsFile = () => {
-    const data = {
-      editorContent: editorRef.current?.innerHTML || "",
-      drawings: drawings,
-      exportDate: new Date().toISOString()
-    };
+    const data = { editorContent: editorRef.current?.innerHTML || "", drawings, viewerHighlights, exportDate: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const link = document.createElement('a');
     link.download = `annotazioni-${Date.now()}.json`;
@@ -798,95 +725,63 @@ function App() {
     reader.onload = (ev) => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (editorRef.current && data.editorContent) {
-          editorRef.current.innerHTML = data.editorContent;
-        }
-        if (data.drawings) {
-          setDrawings(data.drawings);
-        }
+        if (editorRef.current && data.editorContent) editorRef.current.innerHTML = data.editorContent;
+        if (data.drawings) setDrawings(data.drawings);
+        if (data.viewerHighlights) setViewerHighlights(data.viewerHighlights);
         setPdfStatus("Annotazioni importate");
-      } catch (err) {
-        setPdfStatus("Errore import annotazioni");
-      }
+      } catch (err) { setPdfStatus("Errore import annotazioni"); }
     };
     reader.readAsText(file);
   };
 
+  // ── TTS ──
   const getEditorSelectedText = () => {
     const selection = window.getSelection();
     if (!selection || !editorRef.current?.contains(selection.anchorNode)) return "";
     return selection.toString().trim();
   };
-
   const getEditorText = () => editorRef.current?.innerText?.trim() || "";
 
-  // Get text from cursor position to end
   const getTextFromCursor = () => {
     if (!editorRef.current) return "";
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return "";
-    
-    // Check if cursor is in editor
     if (!editorRef.current.contains(selection.anchorNode)) return "";
-    
-    // If there's a selection, return empty (use getEditorSelectedText instead)
-    const selectedText = selection.toString().trim();
-    if (selectedText) return "";
-    
-    // Get text from cursor to end
+    if (selection.toString().trim()) return "";
     try {
       const range = selection.getRangeAt(0);
       const endRange = document.createRange();
       endRange.selectNodeContents(editorRef.current);
       endRange.setStart(range.startContainer, range.startOffset);
       return endRange.toString().trim();
-    } catch (e) {
-      return "";
-    }
+    } catch (e) { return ""; }
   };
 
-  // Simple: wrap all text in word spans for highlighting
   const prepareEditorForTTS = (text) => {
     if (!editorRef.current || !text) return [];
-    
     const words = text.split(/(\s+)/);
     const wordSpans = [];
-    let html = '';
-    let idx = 0;
-    
+    let html = '', idx = 0;
     words.forEach(part => {
-      if (/^\s+$/.test(part)) {
-        html += part.replace(/\n/g, '<br>');
-      } else if (part) {
-        html += `<span class="tts-word" data-idx="${idx}">${part}</span>`;
-        wordSpans.push(part);
-        idx++;
-      }
+      if (/^\s+$/.test(part)) html += part.replace(/\n/g, '<br>');
+      else if (part) { html += `<span class="tts-word" data-idx="${idx}">${part}</span>`; wordSpans.push(part); idx++; }
     });
-    
     editorRef.current.innerHTML = html;
     wordsArrayRef.current = wordSpans;
     setTotalWords(wordSpans.length);
     return wordSpans;
   };
 
-  // Store interval ref to clear on stop
   const highlightIntervalRef = useRef(null);
-  const wordTimingsRef = useRef([]);
   const currentWordIdxRef = useRef(-1);
   const animationFrameRef = useRef(null);
 
   const highlightWord = useCallback((idx) => {
     if (!editorRef.current) return;
-    // Remove previous highlight
     const prevActive = editorRef.current.querySelector('.tts-word.tts-active');
     if (prevActive) prevActive.classList.remove('tts-active');
-    // Add new highlight
     const word = editorRef.current.querySelector(`[data-idx="${idx}"]`);
-    if (word) {
-      word.classList.add('tts-active');
-      word.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    if (word) { word.classList.add('tts-active'); word.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     currentWordIdxRef.current = idx;
     setCurrentWordIndex(idx);
   }, []);
@@ -895,18 +790,10 @@ function App() {
     if (!editorRef.current) return;
     editorRef.current.querySelectorAll('.tts-container').forEach(c => {
       const parent = c.parentNode;
-      while (c.firstChild) {
-        if (c.firstChild.classList?.contains('tts-word')) {
-          parent.insertBefore(document.createTextNode(c.firstChild.textContent), c);
-          c.removeChild(c.firstChild);
-        } else parent.insertBefore(c.firstChild, c);
-      }
-      parent.removeChild(c);
-      parent.normalize();
+      while (c.firstChild) { if (c.firstChild.classList?.contains('tts-word')) { parent.insertBefore(document.createTextNode(c.firstChild.textContent), c); c.removeChild(c.firstChild); } else parent.insertBefore(c.firstChild, c); }
+      parent.removeChild(c); parent.normalize();
     });
-    editorRef.current.querySelectorAll('.tts-word').forEach(s => {
-      s.parentNode.replaceChild(document.createTextNode(s.textContent), s);
-    });
+    editorRef.current.querySelectorAll('.tts-word').forEach(s => s.parentNode.replaceChild(document.createTextNode(s.textContent), s));
     editorRef.current.normalize();
   }, []);
 
@@ -917,18 +804,9 @@ function App() {
 
   const stopTTS = useCallback(() => {
     window.speechSynthesis?.cancel();
-    if (audioRef.current) { 
-      audioRef.current.pause(); 
-      audioRef.current.currentTime = 0; 
-    }
-    if (highlightIntervalRef.current) {
-      clearInterval(highlightIntervalRef.current);
-      highlightIntervalRef.current = null;
-    }
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current.currentTime = 0; }
+    if (highlightIntervalRef.current) { clearInterval(highlightIntervalRef.current); highlightIntervalRef.current = null; }
+    if (animationFrameRef.current) { cancelAnimationFrame(animationFrameRef.current); animationFrameRef.current = null; }
     currentWordIdxRef.current = -1;
     clearWordHighlights();
     cleanupTTS();
@@ -940,18 +818,16 @@ function App() {
   const playBrowserTTS = useCallback((text) => {
     if (!text) { setTtsStatus("Nessun testo"); return; }
     if (!window.speechSynthesis) { setTtsStatus("TTS non supportato"); return; }
-    
     stopTTS();
     const words = prepareEditorForTTS(text);
     if (words.length === 0) { setTtsStatus("Nessun testo"); return; }
-    
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = ttsSpeed;
     utterance.lang = 'it-IT';
     const voices = window.speechSynthesis.getVoices();
     const voice = voices.find(v => v.name === selectedBrowserVoice) || voices.find(v => v.lang.startsWith('it'));
     if (voice) utterance.voice = voice;
-    
+
     let wordIdx = 0, fallbackTimer = null;
     utterance.onboundary = (e) => { if (e.name === 'word' && wordIdx < words.length) highlightWord(wordIdx++); };
     utterance.onstart = () => {
@@ -964,19 +840,18 @@ function App() {
         }
       }, 300);
     };
-    utterance.onpause = () => { setIsPaused(true); setTtsStatus("Pausa"); if(fallbackTimer) clearInterval(fallbackTimer); };
+    utterance.onpause = () => { setIsPaused(true); setTtsStatus("Pausa"); if (fallbackTimer) clearInterval(fallbackTimer); };
     utterance.onresume = () => { setIsPaused(false); setTtsStatus("Lettura..."); };
     utterance.onend = () => {
       setIsPlaying(false); setIsPaused(false); setTtsStatus("Completato");
-      if(fallbackTimer) clearInterval(fallbackTimer);
+      if (fallbackTimer) clearInterval(fallbackTimer);
       setTimeout(() => clearWordHighlights(), 800);
     };
-    utterance.onerror = (e) => { 
+    utterance.onerror = (e) => {
       console.error("TTS error:", e);
-      setIsPlaying(false); 
-      setTtsStatus("Errore TTS - prova OpenAI"); 
-      if(fallbackTimer) clearInterval(fallbackTimer); 
-      cleanupTTS(); 
+      setIsPlaying(false); setTtsStatus("Errore TTS - prova OpenAI");
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      cleanupTTS();
     };
     window.speechSynthesis.speak(utterance);
   }, [ttsSpeed, selectedBrowserVoice, highlightWord, clearWordHighlights, cleanupTTS, stopTTS]);
@@ -984,41 +859,22 @@ function App() {
   const playOpenAITTS = async (text) => {
     if (!text) { setTtsStatus("Nessun testo"); return; }
     if (ttsLoading) return;
-    
     stopTTS();
     setTtsLoading(true);
     setTtsStatus("Generazione audio...");
-    
     try {
       const words = prepareEditorForTTS(text);
-      if (words.length === 0) { 
-        setTtsStatus("Nessun testo"); 
-        setTtsLoading(false); 
-        return; 
-      }
-      
-      const response = await axios.post(`${API}/tts`, { 
-        text: text.substring(0, 4096), 
-        voice: ttsVoice, 
-        speed: ttsSpeed, 
-        model: "tts-1" 
-      });
-      
-      // Create audio element
+      if (words.length === 0) { setTtsStatus("Nessun testo"); setTtsLoading(false); return; }
+      const response = await axios.post(`${API}/tts`, { text: text.substring(0, 4096), voice: ttsVoice, speed: ttsSpeed, model: "tts-1" });
       const audio = new Audio(`data:audio/mp3;base64,${response.data.audio_base64}`);
       audioRef.current = audio;
-      
-      // Wait for audio to be ready
       await new Promise((resolve, reject) => {
         audio.addEventListener('canplaythrough', resolve, { once: true });
         audio.addEventListener('error', reject, { once: true });
         audio.load();
       });
-      
       const duration = audio.duration * 1000;
       const totalChars = words.reduce((sum, w) => sum + w.length + 1, 0);
-      
-      // Build word timings
       let cumulative = 0;
       const timings = words.map((word) => {
         const wordDuration = ((word.length + 1) / totalChars) * duration;
@@ -1026,56 +882,24 @@ function App() {
         cumulative += wordDuration;
         return t;
       });
-      
-      // Highlight update function
-      const updateHighlight = () => {
-        if (!audio || audio.paused || audio.ended) return;
-        
+
+      audio.ontimeupdate = () => {
+        if (audio.paused || audio.ended) return;
         const currentMs = audio.currentTime * 1000;
         for (let i = 0; i < timings.length; i++) {
           if (currentMs >= timings[i].start && currentMs < timings[i].end) {
-            if (currentWordIdxRef.current !== i) {
-              highlightWord(i);
-            }
+            if (currentWordIdxRef.current !== i) highlightWord(i);
             break;
           }
         }
       };
-      
-      // Use timeupdate event - fires frequently during playback
-      audio.ontimeupdate = updateHighlight;
-      
-      audio.onplay = () => {
-        setIsPlaying(true);
-        setIsPaused(false);
-        setTtsStatus("Riproduzione...");
-        currentWordIdxRef.current = -1;
-        highlightWord(0); // Highlight first word immediately
-      };
-      
-      audio.onpause = () => {
-        if (!audio.ended) {
-          setIsPaused(true);
-          setTtsStatus("Pausa");
-        }
-      };
-      
-      audio.onended = () => {
-        setIsPlaying(false);
-        setIsPaused(false);
-        setTtsStatus("Completato");
-        currentWordIdxRef.current = -1;
-        setTimeout(clearWordHighlights, 500);
-      };
-      
-      audio.onerror = () => {
-        setTtsStatus("Errore audio");
-        cleanupTTS();
-      };
-      
+
+      audio.onplay = () => { setIsPlaying(true); setIsPaused(false); setTtsStatus("Riproduzione..."); currentWordIdxRef.current = -1; highlightWord(0); };
+      audio.onpause = () => { if (!audio.ended) { setIsPaused(true); setTtsStatus("Pausa"); } };
+      audio.onended = () => { setIsPlaying(false); setIsPaused(false); setTtsStatus("Completato"); currentWordIdxRef.current = -1; setTimeout(clearWordHighlights, 500); };
+      audio.onerror = () => { setTtsStatus("Errore audio"); cleanupTTS(); };
       setTtsLoading(false);
       await audio.play();
-      
     } catch (err) {
       console.error("TTS Error:", err);
       setTtsStatus(`Errore: ${err.message}`);
@@ -1084,126 +908,183 @@ function App() {
     }
   };
 
-  // Play TTS - reads selected text, or from cursor, or all
   const playTTS = () => {
-    // Priority: 1) Selected text, 2) Text from cursor, 3) All text
     const selectedText = getEditorSelectedText();
-    if (selectedText) {
-      setTtsStatus("Lettura selezione...");
-      if (useBrowserTTS) playBrowserTTS(selectedText);
-      else playOpenAITTS(selectedText);
-      return;
-    }
-    
+    if (selectedText) { if (useBrowserTTS) playBrowserTTS(selectedText); else playOpenAITTS(selectedText); return; }
     const cursorText = getTextFromCursor();
-    if (cursorText) {
-      setTtsStatus("Lettura dal cursore...");
-      if (useBrowserTTS) playBrowserTTS(cursorText);
-      else playOpenAITTS(cursorText);
-      return;
-    }
-    
+    if (cursorText) { if (useBrowserTTS) playBrowserTTS(cursorText); else playOpenAITTS(cursorText); return; }
     const allText = getEditorText();
-    if (allText) {
-      setTtsStatus("Lettura tutto...");
-      if (useBrowserTTS) playBrowserTTS(allText);
-      else playOpenAITTS(allText);
-    } else {
-      setTtsStatus("Nessun testo");
-    }
+    if (allText) { if (useBrowserTTS) playBrowserTTS(allText); else playOpenAITTS(allText); }
+    else setTtsStatus("Nessun testo");
   };
 
-  // Force read all text from beginning
   const playTTSAll = () => {
     const text = getEditorText();
     if (!text) { setTtsStatus("Nessun testo"); return; }
-    if (useBrowserTTS) playBrowserTTS(text);
-    else playOpenAITTS(text);
+    if (useBrowserTTS) playBrowserTTS(text); else playOpenAITTS(text);
   };
 
   const pauseTTS = () => { if (useBrowserTTS) window.speechSynthesis?.pause(); else audioRef.current?.pause(); setIsPaused(true); };
   const resumeTTS = () => { if (useBrowserTTS) window.speechSynthesis?.resume(); else audioRef.current?.play(); setIsPaused(false); };
 
-  const ColorIcon = ({ color }) => <span style={{ display: "inline-block", width: 14, height: 14, backgroundColor: color, borderRadius: 3, border: "1px solid rgba(255,255,255,0.3)" }} />;
-  const UnderlineIcon = ({ color }) => <span style={{ display: "inline-block", width: 14, height: 3, backgroundColor: color, borderRadius: 2 }} />;
-
+  // ── Render ──
   return (
     <div className="app-container" data-testid="app-container">
       <header className="app-header">
-        <h1>PDF DSA - Editor + TTS</h1>
-        <p className="header-sub">Carica PDF → scorri → evidenzia → leggi con TTS</p>
+        <h1>
+          <span className="logo-icon"><FileText size={16} /></span>
+          PDF DSA
+        </h1>
+        <span className="header-sub">Carica un PDF, evidenzia, annota e ascolta con TTS</span>
+        <div className="header-right">
+          <span className="pill" data-testid="page-count-badge">
+            {pdfDoc ? `${numPages} pagine` : 'Nessun PDF'}
+          </span>
+        </div>
       </header>
 
       <div className="main-container">
+        {/* ── LEFT PANEL: PDF Viewer ── */}
         <div className="panel" style={{ flex: `0 0 ${viewerWidth}%` }}>
-          <div className="panel-header">PDF Viewer</div>
+          <div className="panel-header">
+            <FileText size={16} /> PDF Viewer
+          </div>
           <div className="panel-body">
+            {/* Upload + Delete */}
             <div className="controls">
-              <input ref={fileInputRef} type="file" accept="application/pdf" onChange={(e) => e.target.files?.[0] && loadPdf(e.target.files[0])} className="file-input" data-testid="file-input" />
-              {pdfDoc && <button className="btn danger" onClick={deletePdf} data-testid="delete-pdf-btn">🗑️ Elimina PDF</button>}
+              <input ref={fileInputRef} type="file" accept="application/pdf"
+                onChange={(e) => e.target.files?.[0] && loadPdf(e.target.files[0])}
+                className="file-input" data-testid="file-input"
+                aria-label="Carica file PDF" />
+              {pdfDoc && (
+                <button className="btn danger" onClick={deletePdf} data-testid="delete-pdf-btn" aria-label="Elimina PDF">
+                  <Trash2 size={14} /> Elimina
+                </button>
+              )}
             </div>
 
             {pdfDoc && (
               <>
+                {/* Zoom controls */}
                 <div className="controls">
-                  <button className="btn" onClick={zoomOut} data-testid="zoom-out-btn">−</button>
-                  <span className="pill">{Math.round(scale * 100)}%</span>
-                  <button className="btn" onClick={zoomIn} data-testid="zoom-in-btn">+</button>
-                  <button className="btn" onClick={fitWidth} data-testid="fit-width-btn">Adatta</button>
-                  <span className="sep" />
-                  <span className="pill">{numPages} pagine</span>
+                  <div className="toolbar-group">
+                    <button className="btn-icon" onClick={zoomOut} data-testid="zoom-out-btn" aria-label="Zoom indietro"><ZoomOut size={16} /></button>
+                    <span className="pill" data-testid="zoom-level">{Math.round(scale * 100)}%</span>
+                    <button className="btn-icon" onClick={zoomIn} data-testid="zoom-in-btn" aria-label="Zoom avanti"><ZoomIn size={16} /></button>
+                    <button className="btn-icon" onClick={fitWidth} data-testid="fit-width-btn" aria-label="Adatta larghezza"><Maximize2 size={16} /></button>
+                  </div>
                 </div>
 
+                {/* Highlight + Underline for Viewer */}
                 <div className="controls">
-                  <span className="pill">Evidenzia:</span>
-                  {HIGHLIGHT_COLORS.map(c => <button key={c.name} className="btn" onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'viewer'); }} data-testid={`hl-${c.name}-viewer`}><ColorIcon color={c.color} /></button>)}
+                  <span className="pill"><Highlighter size={12} /> Evidenzia:</span>
+                  {HIGHLIGHT_COLORS.map(c => (
+                    <button key={c.name} className="color-swatch" data-testid={`hl-${c.name}-viewer`}
+                      onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'viewer'); }}
+                      aria-label={`Evidenzia ${c.name}`}>
+                      <span className="swatch-inner" style={{ backgroundColor: c.color }} />
+                    </button>
+                  ))}
                   <span className="sep" />
-                  {UNDERLINE_COLORS.map(c => <button key={c.name} className="btn" onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'viewer'); }} data-testid={`ul-${c.name}-viewer`}><UnderlineIcon color={c.color} /></button>)}
-                  <button className="btn" onMouseDown={(e) => { e.preventDefault(); removeFormatting('viewer'); }} data-testid="remove-format-viewer">✕</button>
+                  {UNDERLINE_COLORS.map(c => (
+                    <button key={c.name} className="color-swatch underline-swatch" data-testid={`ul-${c.name}-viewer`}
+                      onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'viewer'); }}
+                      aria-label={`Sottolinea ${c.name}`}>
+                      <span className="swatch-inner" style={{ backgroundColor: c.color }} />
+                    </button>
+                  ))}
+                  <button className="btn-icon" onMouseDown={(e) => { e.preventDefault(); removeFormatting('viewer'); }}
+                    data-testid="remove-format-viewer" aria-label="Rimuovi formattazione">
+                    <Eraser size={16} />
+                  </button>
                 </div>
 
+                {/* Tools: Copy, Draw, Highlighter, OCR */}
                 <div className="controls">
-                  <button className="btn primary" onClick={copySelectionToEditor} data-testid="copy-selection-btn">📋 Copia Selezione</button>
-                  <button className={`btn ${isDrawingMode ? 'active' : ''}`} onClick={() => setIsDrawingMode(!isDrawingMode)} data-testid="drawing-mode-btn">✏️ {isDrawingMode ? 'ON' : 'Disegno'}</button>
+                  <button className="btn primary" onClick={copySelectionToEditor} data-testid="copy-selection-btn" aria-label="Copia selezione">
+                    <Copy size={14} /> Copia Selezione
+                  </button>
+                  <span className="sep" />
+                  <button className={`btn ${isDrawingMode ? 'active' : ''}`} onClick={toggleDrawing} data-testid="drawing-mode-btn" aria-label="Modalita disegno">
+                    <Pen size={14} /> Penna
+                  </button>
+                  <button className={`btn ${isHighlighterMode ? 'active' : ''}`} onClick={toggleHighlighter} data-testid="highlighter-mode-btn" aria-label="Evidenziatore a mano libera">
+                    <Highlighter size={14} /> Evidenziatore
+                  </button>
+
                   {isDrawingMode && (
                     <>
-                      <input type="color" value={penColor} onChange={(e) => setPenColor(e.target.value)} className="color-picker" />
-                      <input type="range" min="1" max="10" value={penSize} onChange={(e) => setPenSize(parseInt(e.target.value))} className="pen-size" />
-                      <button className="btn danger" onClick={clearAllDrawings}>🗑️</button>
+                      <input type="color" value={penColor} onChange={(e) => setPenColor(e.target.value)} className="color-picker" aria-label="Colore penna" />
+                      <input type="range" min="1" max="10" value={penSize} onChange={(e) => setPenSize(parseInt(e.target.value))} className="pen-size" aria-label="Dimensione penna" />
                     </>
+                  )}
+                  {isHighlighterMode && (
+                    <div className="toolbar-group">
+                      {HIGHLIGHT_COLORS.map(c => (
+                        <button key={c.name} className={`color-swatch ${highlighterColor === c.color ? 'active' : ''}`}
+                          onClick={() => setHighlighterColor(c.color)} data-testid={`hl-free-${c.name}`}
+                          aria-label={`Evidenziatore ${c.name}`}
+                          style={highlighterColor === c.color ? { borderColor: 'var(--brand)', borderWidth: '2px' } : undefined}>
+                          <span className="swatch-inner" style={{ backgroundColor: c.color }} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {(isDrawingMode || isHighlighterMode) && (
+                    <button className="btn danger" onClick={clearAllDrawings} data-testid="clear-drawings-btn" aria-label="Cancella tutti i disegni">
+                      <Trash2 size={14} />
+                    </button>
                   )}
                 </div>
 
+                {/* Mode indicator */}
+                {(isDrawingMode || isHighlighterMode) && (
+                  <div className="controls">
+                    <span className={`mode-badge ${isHighlighterMode ? 'highlighter' : ''}`}>
+                      {isDrawingMode ? <><Pen size={12} /> Penna attiva - Disegna sul PDF</> : <><Highlighter size={12} /> Evidenziatore attivo - Evidenzia a mano libera</>}
+                    </span>
+                    <button className="btn-sm" onClick={() => { setIsDrawingMode(false); setIsHighlighterMode(false); }}>
+                      <MousePointer2 size={12} /> Torna a selezione
+                    </button>
+                  </div>
+                )}
+
+                {/* OCR */}
                 <div className="controls">
-                  <button className="btn" onClick={runOCRAllPages} disabled={ocrLoading} data-testid="ocr-all-btn">
-                    {ocrLoading ? '⏳' : '🔍'} OCR Tutte
+                  <button className="btn" onClick={runOCRAllPages} disabled={ocrLoading} data-testid="ocr-all-btn" aria-label="OCR tutte le pagine">
+                    <ScanSearch size={14} /> {ocrLoading ? 'OCR in corso...' : 'OCR Tutte le Pagine'}
                   </button>
                 </div>
               </>
             )}
 
+            {/* PDF Viewer Area */}
             <div ref={viewerRef} className="viewer" data-testid="pdf-viewer">
               {!pdfDoc ? (
-                <div className="empty-state"><span>📄</span><div>Carica un PDF per iniziare</div></div>
+                <div className="empty-state" data-testid="empty-state">
+                  <Upload size={64} />
+                  <div className="empty-title">Carica un PDF per iniziare</div>
+                  <div className="empty-desc">Trascina un file o usa il pulsante in alto per caricare il tuo documento</div>
+                </div>
               ) : (
                 pageNumbers.map(pageNum => (
                   <div key={pageNum} className="page-container">
-                    <PdfPage 
-                      pageNum={pageNum}
-                      pdfDoc={pdfDoc}
-                      scale={scale}
-                      drawings={drawings}
+                    <PdfPage
+                      pageNum={pageNum} pdfDoc={pdfDoc} scale={scale} drawings={drawings}
                       viewerHighlights={viewerHighlights}
-                      isDrawingMode={isDrawingMode}
-                      penColor={penColor}
-                      penSize={penSize}
-                      onDrawingUpdate={handleDrawingUpdate}
-                      onTextLayerReady={handleTextLayerReady}
+                      isDrawingMode={isDrawingMode} isHighlighterMode={isHighlighterMode}
+                      penColor={penColor} penSize={penSize} highlighterColor={highlighterColor}
+                      onDrawingUpdate={handleDrawingUpdate} onTextLayerReady={handleTextLayerReady}
                     />
                     <div className="page-actions">
-                      <button className="btn-sm" onClick={() => copyPageToEditor(pageNum)} title="Copia pagina">📄</button>
+                      <button className="btn-sm" onClick={() => copyPageToEditor(pageNum)} data-testid={`copy-page-${pageNum}`} aria-label={`Copia pagina ${pageNum}`}>
+                        <Copy size={12} /> Copia
+                      </button>
                       {scannedPages[pageNum] && (
-                        <button className="btn-sm" onClick={() => runOCR(pageNum)} disabled={ocrLoading} title="OCR pagina">🔍</button>
+                        <button className="btn-sm" onClick={() => runOCR(pageNum)} disabled={ocrLoading}
+                          data-testid={`ocr-page-${pageNum}`} aria-label={`OCR pagina ${pageNum}`}>
+                          <ScanSearch size={12} /> OCR
+                        </button>
                       )}
                     </div>
                   </div>
@@ -1211,75 +1092,137 @@ function App() {
               )}
             </div>
 
+            {/* Export */}
             {pdfDoc && (
               <div className="controls">
-                <button className="btn primary" onClick={exportPdfWithAnnotations} data-testid="export-pdf-btn">📥 Esporta PDF</button>
-                <button className="btn" onClick={exportAllPng} data-testid="export-png-btn">🖼️ Esporta PNG</button>
+                <button className="btn primary" onClick={exportPdfWithAnnotations} data-testid="export-pdf-btn" aria-label="Esporta PDF con annotazioni">
+                  <Download size={14} /> Esporta PDF
+                </button>
+                <button className="btn" onClick={exportAllPng} data-testid="export-png-btn" aria-label="Esporta tutte le pagine come PNG">
+                  <Image size={14} /> Esporta PNG
+                </button>
               </div>
             )}
-            <div className="status" data-testid="pdf-status">{pdfStatus}</div>
+
+            <div className="status" data-testid="pdf-status">
+              <Info size={14} /> {pdfStatus}
+            </div>
           </div>
         </div>
 
-        <div className="resizer" onMouseDown={() => { isResizing.current = true; document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none'; }} data-testid="resizer" />
+        {/* ── RESIZER ── */}
+        <div className="resizer" data-testid="resizer"
+          onMouseDown={() => { isResizing.current = true; document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none'; }} />
 
+        {/* ── RIGHT PANEL: Editor + TTS ── */}
         <div className="panel" style={{ flex: `0 0 ${100 - viewerWidth - 1}%` }}>
-          <div className="panel-header">Editor + TTS</div>
+          <div className="panel-header">
+            <BookOpen size={16} /> Editor + TTS
+          </div>
           <div className="panel-body">
+            {/* Import / Clear */}
             <div className="controls">
-              <button className="btn primary" onClick={importAll} data-testid="import-all-btn">Importa tutto</button>
-              <button className="btn danger" onClick={() => editorRef.current && (editorRef.current.innerHTML = '')} data-testid="clear-editor-btn">Svuota</button>
+              <button className="btn primary" onClick={importAll} data-testid="import-all-btn" aria-label="Importa tutto il testo dal PDF">
+                <FileDown size={14} /> Importa tutto
+              </button>
+              <button className="btn danger" onClick={() => editorRef.current && (editorRef.current.innerHTML = '')}
+                data-testid="clear-editor-btn" aria-label="Svuota editor">
+                <Trash2 size={14} /> Svuota
+              </button>
             </div>
 
+            {/* Editor Highlights */}
             <div className="controls">
-              <span className="pill">Evidenzia:</span>
-              {HIGHLIGHT_COLORS.map(c => <button key={c.name} className="btn" onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'editor'); }} data-testid={`hl-${c.name}-editor`}><ColorIcon color={c.color} /></button>)}
+              <span className="pill"><Highlighter size={12} /> Evidenzia:</span>
+              {HIGHLIGHT_COLORS.map(c => (
+                <button key={c.name} className="color-swatch" data-testid={`hl-${c.name}-editor`}
+                  onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'editor'); }}
+                  aria-label={`Evidenzia ${c.name}`}>
+                  <span className="swatch-inner" style={{ backgroundColor: c.color }} />
+                </button>
+              ))}
               <span className="sep" />
-              {UNDERLINE_COLORS.map(c => <button key={c.name} className="btn" onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'editor'); }} data-testid={`ul-${c.name}-editor`}><UnderlineIcon color={c.color} /></button>)}
-              <button className="btn" onMouseDown={(e) => { e.preventDefault(); removeFormatting('editor'); }} data-testid="remove-format-editor">✕</button>
+              {UNDERLINE_COLORS.map(c => (
+                <button key={c.name} className="color-swatch underline-swatch" data-testid={`ul-${c.name}-editor`}
+                  onMouseDown={(e) => { e.preventDefault(); applyFormatting(c.class, 'editor'); }}
+                  aria-label={`Sottolinea ${c.name}`}>
+                  <span className="swatch-inner" style={{ backgroundColor: c.color }} />
+                </button>
+              ))}
+              <button className="btn-icon" onMouseDown={(e) => { e.preventDefault(); removeFormatting('editor'); }}
+                data-testid="remove-format-editor" aria-label="Rimuovi formattazione editor">
+                <Eraser size={16} />
+              </button>
             </div>
 
-            <div ref={editorRef} className="editor" contentEditable suppressContentEditableWarning spellCheck={false} data-testid="editor">Importa testo dal PDF per iniziare...</div>
+            {/* Editor */}
+            <div ref={editorRef} className="editor" contentEditable suppressContentEditableWarning spellCheck={false}
+              data-testid="editor" aria-label="Area editor testo">
+              Importa testo dal PDF per iniziare...
+            </div>
 
+            {/* TTS Controls */}
             <div className="controls tts-section">
-              <span className="pill">TTS:</span>
-              <button className="btn primary" onClick={playTTS} disabled={ttsLoading} data-testid="play-tts-btn" title="Leggi da cursore/selezione o tutto">
-                {ttsLoading ? '⏳' : '▶'} Leggi
+              <span className="pill"><Volume2 size={12} /> TTS:</span>
+              <button className="btn primary" onClick={playTTS} disabled={ttsLoading} data-testid="play-tts-btn" aria-label="Leggi testo">
+                {ttsLoading ? <span>Caricamento...</span> : <><Play size={14} /> Leggi</>}
               </button>
-              <button className="btn" onClick={playTTSAll} disabled={ttsLoading} data-testid="play-all-btn" title="Leggi tutto dall'inizio">
-                📖 Tutto
+              <button className="btn" onClick={playTTSAll} disabled={ttsLoading} data-testid="play-all-btn" aria-label="Leggi tutto il testo">
+                <BookOpen size={14} /> Tutto
               </button>
-              <button className="btn" onClick={pauseTTS} disabled={!isPlaying || isPaused} data-testid="pause-tts-btn">⏸</button>
-              <button className="btn" onClick={resumeTTS} disabled={!isPaused} data-testid="resume-tts-btn">▶</button>
-              <button className="btn danger" onClick={stopTTS} disabled={!isPlaying && !isPaused} data-testid="stop-tts-btn">⏹</button>
+              <span className="sep" />
+              <button className="btn-icon" onClick={pauseTTS} disabled={!isPlaying || isPaused} data-testid="pause-tts-btn" aria-label="Pausa">
+                <Pause size={16} />
+              </button>
+              <button className="btn-icon" onClick={resumeTTS} disabled={!isPaused} data-testid="resume-tts-btn" aria-label="Riprendi">
+                <Play size={16} />
+              </button>
+              <button className="btn-icon" onClick={stopTTS} disabled={!isPlaying && !isPaused} data-testid="stop-tts-btn" aria-label="Stop"
+                style={isPlaying || isPaused ? { color: 'var(--danger)' } : undefined}>
+                <Square size={16} />
+              </button>
             </div>
 
             <div className="tts-hint">
-              💡 Clicca nell'editor per leggere da quel punto, seleziona testo per leggere solo quello, o usa "Tutto" per leggere tutto
+              <Lightbulb size={16} />
+              <span>Clicca nell'editor per leggere da quel punto, seleziona testo per leggere solo quello, o usa "Tutto" per leggere dall'inizio</span>
             </div>
 
+            {/* TTS Settings */}
             <div className="controls">
-              <label className="tts-toggle"><input type="checkbox" checked={useBrowserTTS} onChange={(e) => setUseBrowserTTS(e.target.checked)} /><span className="pill">{useBrowserTTS ? '🚀 Browser' : '🎵 OpenAI'}</span></label>
+              <label className="tts-toggle">
+                <input type="checkbox" checked={useBrowserTTS} onChange={(e) => setUseBrowserTTS(e.target.checked)} />
+                <span className="pill">{useBrowserTTS ? 'Browser TTS' : 'OpenAI TTS'}</span>
+              </label>
               {useBrowserTTS ? (
-                <select value={selectedBrowserVoice} onChange={(e) => setSelectedBrowserVoice(e.target.value)} className="select" data-testid="browser-voice-select">
-                  {browserVoices.map((v, i) => <option key={i} value={v.name}>{v.name.substring(0, 15)} ({v.lang})</option>)}
+                <select value={selectedBrowserVoice} onChange={(e) => setSelectedBrowserVoice(e.target.value)}
+                  className="select" data-testid="browser-voice-select" aria-label="Seleziona voce browser">
+                  {browserVoices.map((v, i) => <option key={i} value={v.name}>{v.name.substring(0, 20)} ({v.lang})</option>)}
                 </select>
               ) : (
-                <select value={ttsVoice} onChange={(e) => setTtsVoice(e.target.value)} className="select" data-testid="openai-voice-select">
-                  {TTS_VOICES.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                <select value={ttsVoice} onChange={(e) => setTtsVoice(e.target.value)}
+                  className="select" data-testid="openai-voice-select" aria-label="Seleziona voce OpenAI">
+                  {TTS_VOICES.map(v => <option key={v.id} value={v.id}>{v.name} - {v.desc}</option>)}
                 </select>
               )}
               <span className="pill">Vel:</span>
-              <input type="range" min="0.5" max="2" step="0.1" value={ttsSpeed} onChange={(e) => setTtsSpeed(parseFloat(e.target.value))} className="range" data-testid="speed-slider" />
-              <span className="pill">{ttsSpeed.toFixed(1)}x</span>
+              <input type="range" min="0.5" max="2" step="0.1" value={ttsSpeed}
+                onChange={(e) => setTtsSpeed(parseFloat(e.target.value))}
+                className="range" data-testid="speed-slider" aria-label="Velocita lettura" />
+              <span className="pill" data-testid="speed-value">{ttsSpeed.toFixed(1)}x</span>
             </div>
 
+            {/* Save / Export Annotations */}
             <div className="controls save-section">
-              <span className="pill">💾 Salva:</span>
-              <button className="btn" onClick={saveAnnotations} data-testid="save-annotations-btn">Salva Locale</button>
-              <button className="btn" onClick={exportAnnotationsFile} data-testid="export-annotations-btn">Esporta File</button>
-              <label className="btn">
-                Importa File
+              <span className="pill"><Save size={12} /> Salva:</span>
+              <button className="btn" onClick={saveAnnotations} data-testid="save-annotations-btn" aria-label="Salva annotazioni">
+                <Save size={14} /> Salva Locale
+              </button>
+              <button className="btn" onClick={exportAnnotationsFile} data-testid="export-annotations-btn" aria-label="Esporta annotazioni come file">
+                <FileDown size={14} /> Esporta
+              </button>
+              <label className="btn" aria-label="Importa annotazioni da file">
+                <FileUp size={14} /> Importa
                 <input type="file" accept=".json" onChange={importAnnotationsFile} style={{ display: 'none' }} />
               </label>
             </div>
@@ -1289,14 +1232,22 @@ function App() {
                 <span className="pill">Salvati:</span>
                 {savedAnnotations.slice(-5).map(a => (
                   <div key={a.id} className="saved-item">
-                    <button className="btn-sm" onClick={() => loadAnnotation(a)} title="Carica">{a.name.substring(0, 10)}... ({a.date})</button>
-                    <button className="btn-sm danger" onClick={() => deleteAnnotation(a.id)} title="Elimina">✕</button>
+                    <button className="btn-sm" onClick={() => loadAnnotation(a)}
+                      data-testid={`load-annotation-${a.id}`} aria-label={`Carica ${a.name}`}>
+                      {a.name.substring(0, 12)}... ({a.date})
+                    </button>
+                    <button className="btn-sm danger" onClick={() => deleteAnnotation(a.id)}
+                      data-testid={`delete-annotation-${a.id}`} aria-label="Elimina annotazione">
+                      <X size={12} />
+                    </button>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="status" data-testid="tts-status">TTS: {ttsStatus} {currentWordIndex >= 0 && `(${currentWordIndex + 1}/${totalWords})`}</div>
+            <div className="status" data-testid="tts-status">
+              <Volume2 size={14} /> TTS: {ttsStatus} {currentWordIndex >= 0 && `(${currentWordIndex + 1}/${totalWords})`}
+            </div>
           </div>
         </div>
       </div>
