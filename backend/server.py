@@ -138,7 +138,7 @@ async def text_to_speech(request: TTSRequest):
 async def ocr_image(request: OCRRequest):
     """Extract text from image using OpenAI Vision"""
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContent
+        from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
         
         api_key = os.getenv("EMERGENT_LLM_KEY")
         if not api_key:
@@ -153,14 +153,11 @@ async def ocr_image(request: OCRRequest):
             system_message="You are an OCR assistant. Extract ALL text from the image exactly as it appears, preserving line breaks and formatting. Only output the extracted text, nothing else."
         ).with_model("openai", "gpt-4o")
         
-        file_content = FileContent(
-            content_type="image/jpeg",
-            file_content_base64=request.image_base64
-        )
+        image_content = ImageContent(image_base64=request.image_base64)
         
         user_message = UserMessage(
             text="Extract all text from this image. Preserve the original formatting and line breaks. Output only the extracted text.",
-            file_contents=[file_content]
+            file_contents=[image_content]
         )
         
         response = await chat.send_message(user_message)
