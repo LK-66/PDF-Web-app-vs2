@@ -137,10 +137,10 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
     const { x, y } = getCoordinates(e);
     const ctx = drawCanvasRef.current.getContext('2d');
     if (isHighlighterMode) {
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.18;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.08;
       ctx.strokeStyle = highlighterColor;
-      ctx.lineWidth = 24;
+      ctx.lineWidth = highlighterSize;
     } else {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1.0;
