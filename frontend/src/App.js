@@ -1125,7 +1125,7 @@ function App() {
                       pageNum={pageNum} pdfDoc={pdfDoc} scale={scale} drawings={drawings}
                       viewerHighlights={viewerHighlights}
                       isDrawingMode={isDrawingMode} isHighlighterMode={isHighlighterMode}
-                      penColor={penColor} penSize={penSize} highlighterColor={highlighterColor}
+                      penColor={penColor} penSize={penSize} highlighterColor={highlighterColor} highlighterSize={highlighterSize}
                       onDrawingUpdate={handleDrawingUpdate} onTextLayerReady={handleTextLayerReady}
                     />
                     <div className="page-actions">
