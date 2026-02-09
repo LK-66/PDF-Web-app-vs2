@@ -478,9 +478,9 @@ function App() {
       viewerHighlights.filter(h => h.page === pageNum).forEach(h => {
         if (h.className.startsWith('hl-')) {
           const colorMap = { 'hl-yellow': '#FBBF24', 'hl-green': '#34D399', 'hl-blue': '#60A5FA', 'hl-pink': '#F472B6' };
-          ctx.globalAlpha = 0.4;
+          ctx.globalAlpha = 0.45;
           ctx.fillStyle = colorMap[h.className] || '#FBBF24';
-          ctx.fillRect(h.x, h.y, h.w, h.h);
+          ctx.fillRect(h.x * scale, h.y * scale, h.w * scale, h.h * scale);
           ctx.globalAlpha = 1.0;
         }
       });
