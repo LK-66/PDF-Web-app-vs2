@@ -1,0 +1,151 @@
+{
+  "identity": {
+    "name": "E1 - The Anti-AI Designer",
+    "archetype": "Calm Focus & Accessibility",
+    "mission": "Create a distraction-free, highly readable, and empowering environment for students with DSA.",
+    "principles": [
+      "Clarity over Style: Every pixel must support reading comprehension.",
+      "Soft Precision: High contrast without harshness (No pure black on white).",
+      "Touch First: Targets must be 44px+ for motor accessibility.",
+      "Hidden Complexity: Tools appear only when needed (progressive disclosure)."
+    ]
+  },
+  "typography": {
+    "primary": {
+      "name": "Lexend",
+      "type": "Sans Serif (Variable)",
+      "usage": "Headings, Body Text, UI Elements",
+      "weights": [300, 400, 500, 600],
+      "source": "https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600&display=swap",
+      "rationale": "Scientifically proven to improve reading proficiency and speed. Variable width helps reduce visual crowding."
+    },
+    "secondary": {
+      "name": "Atkinson Hyperlegible",
+      "type": "Sans Serif",
+      "usage": "Numbers, Code, Data, Captions",
+      "weights": [400, 700],
+      "source": "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap",
+      "rationale": "Unambiguous characters (0 vs O, I vs l) for maximum clarity."
+    },
+    "rules": {
+      "base_size": "16px",
+      "line_height": "1.8 (Relaxed)",
+      "letter_spacing": "0.02em (Wide)",
+      "max_line_length": "65ch",
+      "no_italics": "Avoid italics; use bold or color for emphasis (italics are hard to read for dyslexia)."
+    }
+  },
+  "colors": {
+    "palette": {
+      "background": {
+        "main": "#FDFBF7",
+        "panel": "#FFFFFF",
+        "surface": "#F2F0EB"
+      },
+      "text": {
+        "primary": "#1F2937",
+        "secondary": "#4B5563",
+        "tertiary": "#6B7280",
+        "inverted": "#FFFFFF"
+      },
+      "brand": {
+        "primary": "#2563EB",
+        "primary_hover": "#1D4ED8",
+        "accent": "#F59E0B"
+      },
+      "semantic": {
+        "highlight_yellow": "rgba(255, 235, 59, 0.4)",
+        "highlight_green": "rgba(76, 217, 100, 0.4)",
+        "highlight_blue": "rgba(90, 200, 250, 0.4)",
+        "highlight_pink": "rgba(255, 105, 180, 0.4)",
+        "error": "#EF4444",
+        "success": "#10B981"
+      }
+    },
+    "theme_strategy": "Calm Paper",
+    "dark_mode_strategy": "High Contrast Charcoal (Background #111827, Text #F9FAFB) - Optional Toggle"
+  },
+  "layout": {
+    "structure": "Split View (Resizable)",
+    "grid": "Fluid",
+    "spacing": {
+      "base": "1rem",
+      "relaxed": "1.5rem",
+      "loose": "2rem"
+    },
+    "containers": {
+      "main": "h-screen w-full flex overflow-hidden bg-background",
+      "panel_left": "flex-1 relative bg-gray-50/50 flex flex-col min-w-[300px]",
+      "panel_right": "flex-1 relative bg-white border-l border-border flex flex-col min-w-[300px]",
+      "toolbar": "h-14 border-b border-border bg-white/80 backdrop-blur flex items-center px-4 justify-between"
+    }
+  },
+  "components": {
+    "buttons": {
+      "style": "pill",
+      "radius": "rounded-full",
+      "interaction": "transform active:scale-95 transition-all duration-200",
+      "primary": "bg-brand-primary text-white shadow-md hover:shadow-lg",
+      "secondary": "bg-white border border-border text-text-primary hover:bg-gray-50"
+    },
+    "cards": {
+      "style": "flat_border",
+      "radius": "rounded-xl",
+      "shadow": "shadow-sm hover:shadow-md transition-shadow",
+      "border": "border border-border/60"
+    },
+    "inputs": {
+      "style": "relaxed",
+      "radius": "rounded-lg",
+      "bg": "bg-white",
+      "border": "border-gray-200 focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
+    },
+    "icons": {
+      "library": "lucide-react",
+      "style": "Stroke Width 2px",
+      "size": "w-5 h-5 (Standard), w-6 h-6 (Actions)"
+    }
+  },
+  "features": {
+    "pdf_viewer": {
+      "style": "clean_canvas",
+      "controls": "floating_dock_bottom_center",
+      "annotation_tools": "distinct_colors_and_shapes"
+    },
+    "editor": {
+      "style": "lined_paper_optional",
+      "typography": "Lexend text-lg leading-loose",
+      "toolbar": "sticky_top"
+    },
+    "accessibility": {
+      "focus_ring": "ring-2 ring-offset-2 ring-brand-primary",
+      "contrast_check": "All text must be AA+ (4.5:1)",
+      "motion": "prefers-reduced-motion: reduce"
+    }
+  },
+  "images": {
+    "empty_state": {
+      "url": "https://images.unsplash.com/photo-1611079830811-865ff4428d17?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NDh8MHwxfHNlYXJjaHwyfHxjYWxtJTIwbWluaW1hbGlzdCUyMHN0dWR5JTIwaWxsdXN0cmF0aW9uJTIwdmVjdG9yJTIwZmxhdCUyMGRlc2lnbnxlbnwwfHx8fDE3NzA2NzM4NjN8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Clean study notebook on a calm desk",
+      "usage": "Use when no PDF is loaded or in empty editor state."
+    }
+  },
+  "instructions_to_main_agent": [
+    "1. REF: Replace the CSS file '/app/frontend/src/App.css' with Tailwind classes in components. Delete the CSS file if possible or empty it.",
+    "2. FONT: Add the Google Fonts link for Lexend and Atkinson Hyperlegible to '/app/frontend/public/index.html' head.",
+    "3. LAYOUT: Use 'shadcn/resizable' (ResizablePanelGroup, ResizablePanel, ResizableHandle) for the main split layout. It is already in the UI folder.",
+    "4. ICONS: Use Lucide React icons. Ensure stroke width is 2 or 2.5 for better visibility.",
+    "5. PDF VIEWER: Keep the 'react-pdf' logic but wrap the controls in a floating 'Dock' component at the bottom or top, styled with 'bg-white/90 backdrop-blur shadow-lg rounded-full px-6 py-2'.",
+    "6. HIGHLIGHTS: Ensure highlight colors have opacity (0.4) so text remains readable. Bolding the text under the highlight is a 'Bionic Reading' plus.",
+    "7. EDITOR: The right panel editor should feel like a 'Focus Writer'. Minimal toolbar, large text by default.",
+    "8. THEME: Default to the Light/Warm theme defined in colors. Dark mode is secondary.",
+    "9. ACCESSIBILITY: Add 'aria-label' to ALL buttons. Ensure keyboard navigation works for the split resizer.",
+    "10. DATA-TESTID: Add 'data-testid' to all interactive elements (buttons, inputs, canvas, resizer)."
+  ],
+  "universal_guidelines": [
+    "Do not use gradients for backgrounds (except subtle paper noise if needed).",
+    "Avoid pure black (#000000). Use #1F2937 or #111827.",
+    "Buttons must have a distinct hover state (transform or brightness).",
+    "Use 'gap-4' or 'gap-6' for spacing. Avoid tight clusters."
+  ]
+}
