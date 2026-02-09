@@ -881,17 +881,27 @@ function App() {
         audio.load();
       });
       const duration = audio.duration * 1000;
-      const totalChars = words.reduce((sum, w) => sum + w.length + 1, 0);
+
+      // Improved word timing with punctuation awareness
+      const punctuationPause = { '.': 1.6, '!': 1.5, '?': 1.5, ',': 1.2, ';': 1.3, ':': 1.3 };
+      const rawWeights = words.map((word) => {
+        let weight = word.length + 1;
+        const lastChar = word.slice(-1);
+        if (punctuationPause[lastChar]) weight *= punctuationPause[lastChar];
+        return weight;
+      });
+      const totalWeight = rawWeights.reduce((s, w) => s + w, 0);
       let cumulative = 0;
-      const timings = words.map((word) => {
-        const wordDuration = ((word.length + 1) / totalChars) * duration;
+      const timings = words.map((_, i) => {
+        const wordDuration = (rawWeights[i] / totalWeight) * duration;
         const t = { start: cumulative, end: cumulative + wordDuration };
         cumulative += wordDuration;
         return t;
       });
 
-      audio.ontimeupdate = () => {
-        if (audio.paused || audio.ended) return;
+      // Use requestAnimationFrame for smoother word tracking
+      const trackWords = () => {
+        if (!audio || audio.paused || audio.ended) return;
         const currentMs = audio.currentTime * 1000;
         for (let i = 0; i < timings.length; i++) {
           if (currentMs >= timings[i].start && currentMs < timings[i].end) {
@@ -899,12 +909,27 @@ function App() {
             break;
           }
         }
+        animationFrameRef.current = requestAnimationFrame(trackWords);
       };
 
-      audio.onplay = () => { setIsPlaying(true); setIsPaused(false); setTtsStatus("Riproduzione..."); currentWordIdxRef.current = -1; highlightWord(0); };
-      audio.onpause = () => { if (!audio.ended) { setIsPaused(true); setTtsStatus("Pausa"); } };
-      audio.onended = () => { setIsPlaying(false); setIsPaused(false); setTtsStatus("Completato"); currentWordIdxRef.current = -1; setTimeout(clearWordHighlights, 500); };
-      audio.onerror = () => { setTtsStatus("Errore audio"); cleanupTTS(); };
+      audio.onplay = () => {
+        setIsPlaying(true); setIsPaused(false); setTtsStatus("Riproduzione...");
+        currentWordIdxRef.current = -1; highlightWord(0);
+        animationFrameRef.current = requestAnimationFrame(trackWords);
+      };
+      audio.onpause = () => {
+        if (!audio.ended) { setIsPaused(true); setTtsStatus("Pausa"); }
+        if (animationFrameRef.current) { cancelAnimationFrame(animationFrameRef.current); animationFrameRef.current = null; }
+      };
+      audio.onended = () => {
+        setIsPlaying(false); setIsPaused(false); setTtsStatus("Completato");
+        if (animationFrameRef.current) { cancelAnimationFrame(animationFrameRef.current); animationFrameRef.current = null; }
+        currentWordIdxRef.current = -1; setTimeout(clearWordHighlights, 500);
+      };
+      audio.onerror = () => {
+        setTtsStatus("Errore audio"); cleanupTTS();
+        if (animationFrameRef.current) { cancelAnimationFrame(animationFrameRef.current); animationFrameRef.current = null; }
+      };
       setTtsLoading(false);
       await audio.play();
     } catch (err) {
