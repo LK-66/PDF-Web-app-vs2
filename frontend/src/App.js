@@ -183,7 +183,12 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
       <div className="hl-overlay">
         {viewerHighlights.filter(h => h.page === pageNum).map(h => (
           <div key={h.id} className={`hl-box ${h.className}`}
-            style={{ left: h.x, top: h.y, width: h.w, height: h.h }} />
+            style={{
+              left: h.x * scale,
+              top: h.y * scale,
+              width: h.w * scale,
+              height: h.h * scale,
+            }} />
         ))}
       </div>
       <canvas ref={drawCanvasRef}
