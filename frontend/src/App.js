@@ -859,17 +859,17 @@ function App() {
         }
       }, 300);
     };
-    utterance.onpause = () => { setIsPaused(true); setTtsStatus("Pausa"); if (fallbackTimer) clearInterval(fallbackTimer); };
+    utterance.onpause = () => { setIsPaused(true); setTtsStatus("Pausa"); if (fallbackTimer) clearTimeout(fallbackTimer); };
     utterance.onresume = () => { setIsPaused(false); setTtsStatus("Lettura..."); };
     utterance.onend = () => {
       setIsPlaying(false); setIsPaused(false); setTtsStatus("Completato");
-      if (fallbackTimer) clearInterval(fallbackTimer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       setTimeout(() => clearWordHighlights(), 800);
     };
     utterance.onerror = (e) => {
       console.error("TTS error:", e);
       setIsPlaying(false); setTtsStatus("Errore TTS - prova OpenAI");
-      if (fallbackTimer) clearInterval(fallbackTimer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       cleanupTTS();
     };
     window.speechSynthesis.speak(utterance);
