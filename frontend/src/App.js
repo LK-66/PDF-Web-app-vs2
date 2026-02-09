@@ -50,6 +50,7 @@ const PdfPage = React.memo(({ pageNum, pdfDoc, scale, drawings, viewerHighlights
   const textLayerRef = useRef(null);
   const renderTaskRef = useRef(null);
   const isDrawingRef = useRef(false);
+  const tempCanvasRef = useRef(null); // Temp canvas for highlighter strokes
 
   useEffect(() => {
     let isMounted = true;
