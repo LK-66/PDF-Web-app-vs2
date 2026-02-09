@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF DSA - Editor + TTS</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #1a2a42;
+      --panel: #243654;
+      --muted: #a8bdd4;
+      --text: #f0f4fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(1200px 800px at 20% 10%, #2a4470 0%, var(--bg) 45%, #152238 100%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      padding: 10px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      background: linear-gradient(180deg, rgba(36,54,84,0.95), rgba(36,54,84,0.5));
+      backdrop-filter: blur(8px);
+    }
+    header h1 { font-size: 16px; font-weight: 700; }
+    header p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    
+    .main-container {
+      display: flex;
+      height: calc(100vh - 52px);
+      position: relative;
+    }
+    
+    .panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: linear-gradient(180deg, rgba(36,54,84,0.9), rgba(30,48,72,0.85));
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    
+    #viewerPanel {
+      flex: 1;
+      min-width: 200px;
+      border-radius: 12px 0 0 12px;
+      margin: 10px 0 10px 10px;
+    }
+    
+    #editorPanel {
+      flex: 1;
+      min-width: 200px;
+      border-radius: 0 12px 12px 0;
+      margin: 10px 10px 10px 0;
+    }
+    
+    /* Resizer */
+    .resizer {
+      width: 12px;
+      cursor: col-resize;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .resizer:hover { background: rgba(76,194,255,0.1); }
+    .resizer::after {
+      content: '';
+      width: 4px;
+      height: 40px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 2px;
+    }
+    .resizer:hover::after { background: rgba(76,194,255,0.5); }
+    
+    .panel-header {
+      font-size: 12px; font-weight: 700;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      flex-shrink: 0;
+    }
+    .panel-body { 
+      padding: 10px; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 8px; 
+      flex: 1;
+      overflow: hidden;
+    }
+    
+    .controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; flex-shrink: 0; }
+    
+    .btn {
+      background: rgba(255,255,255,0.1);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px;
+      padding: 5px 8px;
+      cursor: pointer;
+      font-size: 10px;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: rgba(255,255,255,0.18); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.primary { background: rgba(76,194,255,0.25); border-color: rgba(76,194,255,0.45); }
+    .btn.danger { background: rgba(255,90,90,0.18); border-color: rgba(255,90,90,0.35); }
+    .btn.active { background: rgba(76,194,255,0.35); border-color: rgba(76,194,255,0.55); }
+    
+    .pill {
+      font-size: 10px; color: var(--muted);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 4px 6px; border-radius: 999px;
+    }
+    .sep { width: 1px; height: 18px; background: rgba(255,255,255,0.15); margin: 0 2px; }
+    
+    .color-icon {
+      display: inline-block; width: 14px; height: 14px;
+      border-radius: 3px; border: 1px solid rgba(255,255,255,0.3);
+    }
+    .underline-icon {
+      display: inline-block; width: 14px; height: 3px;
+      border-radius: 2px;
+    }
+    
+    .viewer {
+      background: rgba(0,0,0,0.15);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      overflow: auto;
+      padding: 10px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      align-items: center;
+    }
+    
+    .page-wrapper {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .page-wrapper canvas { display: block; border-radius: 4px; box-shadow: 0 4px 15px rgba(0,0,0,0.25); }
+    
+    .text-layer {
+      position: absolute; inset: 0; overflow: hidden;
+      line-height: 1.0; pointer-events: auto;
+    }
+    .text-layer.drawing-mode { pointer-events: none; }
+    .text-layer span {
+      color: transparent; position: absolute;
+      white-space: pre; cursor: text; user-select: text;
+    }
+    .text-layer ::selection { background: rgba(76,194,255,0.45); }
+    
+    .drawing-layer {
+      position: absolute; inset: 0; border-radius: 4px;
+      pointer-events: none;
+    }
+    .drawing-layer.active { pointer-events: auto; cursor: crosshair; }
+    
+    /* Highlights */
+    .hl-yellow { background-color: rgba(255,213,74,0.45); border-radius: 2px; padding: 0 2px; }
+    .hl-green { background-color: rgba(92,255,176,0.4); border-radius: 2px; padding: 0 2px; }
+    .hl-blue { background-color: rgba(106,183,255,0.45); border-radius: 2px; padding: 0 2px; }
+    .hl-pink { background-color: rgba(255,120,198,0.45); border-radius: 2px; padding: 0 2px; }
+    .ul-red { text-decoration: underline; text-decoration-color: #ff5555; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+    .ul-blue { text-decoration: underline; text-decoration-color: #5599ff; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+    
+    #editor .hl-yellow, #editor .hl-green, #editor .hl-blue, #editor .hl-pink,
+    #editor .ul-red, #editor .ul-blue { color: #ffffff; }
+    
+    .tts-word { transition: all 0.1s ease; border-radius: 3px; }
+    .tts-word.tts-active {
+      background-color: #4cc2ff !important;
+      color: #000 !important;
+      font-weight: 700;
+      padding: 2px 4px;
+      border-radius: 4px;
+      box-shadow: 0 0 12px rgba(76,194,255,0.8);
+    }
+    
+    #editor {
+      background: rgba(0,0,0,0.12);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 10px;
+      outline: none;
+      overflow: auto;
+      line-height: 1.8;
+      font-size: 14px;
+      color: #fff;
+      flex: 1;
+    }
+    #editor:focus { border-color: rgba(76,194,255,0.5); }
+    
+    .status {
+      font-family: monospace; font-size: 10px;
+      color: #c5d4eb;
+      background: rgba(0,0,0,0.15);
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 6px 8px; border-radius: 6px;
+      flex-shrink: 0;
+    }
+    
+    select {
+      background: rgba(255,255,255,0.1);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 10px;
+    }
+    select option { background: #243654; }
+    
+    input[type="range"] { width: 60px; cursor: pointer; }
+    input[type="color"] { width: 28px; height: 24px; border: none; border-radius: 4px; cursor: pointer; padding: 0; }
+    input[type="file"] { font-size: 10px; max-width: 140px; }
+    
+    .tts-section { padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 4px; }
+    
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--muted);
+      text-align: center;
+      gap: 10px;
+    }
+    .empty-state span { font-size: 40px; }
+    
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.08); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+    
+    @media (max-width: 768px) {
+      .main-container { flex-direction: column; }
+      #viewerPanel, #editorPanel { 
+        margin: 5px; 
+        border-radius: 12px;
+        min-height: 200px;
+      }
+      .resizer { 
+        width: 100%; 
+        height: 12px; 
+        cursor: row-resize;
+      }
+      .resizer::after { width: 40px; height: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PDF DSA - Editor + TTS</h1>
+    <p>Carica PDF → scorri le pagine → evidenzia → leggi con TTS</p>
+  </header>
+  
+  <div class="main-container">
+    <!-- PDF Viewer Panel -->
+    <div class="panel" id="viewerPanel">
+      <div class="panel-header">PDF Viewer</div>
+      <div class="panel-body">
+        <div class="controls">
+          <input type="file" id="pdfInput" accept="application/pdf">
+          <button class="btn danger" id="deletePdfBtn" onclick="deletePdf()" style="display:none">🗑️ Elimina PDF</button>
+        </div>
+        
+        <div class="controls" id="pdfControls" style="display:none">
+          <button class="btn" onclick="zoomOut()">−</button>
+          <span class="pill" id="zoomInfo">100%</span>
+          <button class="btn" onclick="zoomIn()">+</button>
+          <button class="btn" onclick="fitWidth()">Adatta</button>
+          <span class="sep"></span>
+          <span class="pill" id="pageCount">0 pagine</span>
+        </div>
+        
+        <div class="controls" id="highlightControls" style="display:none">
+          <span class="pill">Evidenzia:</span>
+          <button class="btn" onclick="highlight('hl-yellow', 'viewer')"><span class="color-icon" style="background:#ffd54a"></span></button>
+          <button class="btn" onclick="highlight('hl-green', 'viewer')"><span class="color-icon" style="background:#5cffb0"></span></button>
+          <button class="btn" onclick="highlight('hl-blue', 'viewer')"><span class="color-icon" style="background:#6ab7ff"></span></button>
+          <button class="btn" onclick="highlight('hl-pink', 'viewer')"><span class="color-icon" style="background:#ff78c6"></span></button>
+          <span class="sep"></span>
+          <button class="btn" onclick="highlight('ul-red', 'viewer')"><span class="underline-icon" style="background:#ff5555"></span></button>
+          <button class="btn" onclick="highlight('ul-blue', 'viewer')"><span class="underline-icon" style="background:#5599ff"></span></button>
+          <button class="btn" onclick="removeHighlight('viewer')">✕</button>
+        </div>
+        
+        <div class="controls" id="actionControls" style="display:none">
+          <button class="btn primary" onclick="copyToEditor()">📋 Copia in Editor</button>
+          <button class="btn" id="drawBtn" onclick="toggleDrawing()">✏️ Disegno</button>
+          <input type="color" id="penColor" value="#ff5555" style="display:none">
+          <input type="range" id="penSize" min="1" max="10" value="3" style="display:none;width:50px">
+          <button class="btn danger" id="clearDrawBtn" onclick="clearAllDrawings()" style="display:none">🗑️</button>
+        </div>
+        
+        <div class="viewer" id="viewerContainer">
+          <div class="empty-state" id="emptyState">
+            <span>📄</span>
+            <div>Carica un PDF per iniziare</div>
+          </div>
+        </div>
+        
+        <div class="controls" id="exportControls" style="display:none">
+          <button class="btn primary" onclick="exportAll()">💾 Esporta tutto PNG</button>
+        </div>
+        
+        <div class="status" id="pdfStatus">Pronto - Carica un PDF</div>
+      </div>
+    </div>
+    
+    <!-- Resizer -->
+    <div class="resizer" id="resizer"></div>
+    
+    <!-- Editor Panel -->
+    <div class="panel" id="editorPanel">
+      <div class="panel-header">Editor + TTS</div>
+      <div class="panel-body">
+        <div class="controls">
+          <button class="btn primary" onclick="importAllText()">Importa tutto</button>
+          <button class="btn danger" onclick="clearEditor()">Svuota</button>
+        </div>
+        
+        <div class="controls">
+          <span class="pill">Evidenzia:</span>
+          <button class="btn" onclick="highlight('hl-yellow', 'editor')"><span class="color-icon" style="background:#ffd54a"></span></button>
+          <button class="btn" onclick="highlight('hl-green', 'editor')"><span class="color-icon" style="background:#5cffb0"></span></button>
+          <button class="btn" onclick="highlight('hl-blue', 'editor')"><span class="color-icon" style="background:#6ab7ff"></span></button>
+          <button class="btn" onclick="highlight('hl-pink', 'editor')"><span class="color-icon" style="background:#ff78c6"></span></button>
+          <span class="sep"></span>
+          <button class="btn" onclick="highlight('ul-red', 'editor')"><span class="underline-icon" style="background:#ff5555"></span></button>
+          <button class="btn" onclick="highlight('ul-blue', 'editor')"><span class="underline-icon" style="background:#5599ff"></span></button>
+          <button class="btn" onclick="removeHighlight('editor')">✕</button>
+        </div>
+        
+        <div id="editor" contenteditable="true" spellcheck="false">Importa testo dal PDF per iniziare...</div>
+        
+        <div class="controls tts-section">
+          <span class="pill">TTS:</span>
+          <button class="btn primary" id="speakBtn" onclick="speakText()">▶ Leggi tutto</button>
+          <button class="btn" onclick="pauseTTS()" id="pauseBtn" disabled>⏸</button>
+          <button class="btn" onclick="resumeTTS()" id="resumeBtn" disabled>▶</button>
+          <button class="btn danger" onclick="stopTTS()" id="stopBtn" disabled>⏹</button>
+        </div>
+        
+        <div class="controls">
+          <span class="pill">Voce:</span>
+          <select id="voiceSelect"></select>
+          <span class="pill">Vel:</span>
+          <input type="range" id="speedRange" min="0.5" max="2" step="0.1" value="1">
+          <span class="pill" id="speedValue">1x</span>
+        </div>
+        
+        <div class="status" id="ttsStatus">TTS: idle</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let pdfDoc = null, scale = 1.0;
+let isDrawingMode = false, isDrawing = false, currentDrawingCanvas = null;
+let drawings = {};
+let pageCanvases = [];
+let utterance = null, isPlaying = false, isPaused = false;
+let wordsArray = [];
+
+const viewer = document.getElementById('viewerContainer');
+const editor = document.getElementById('editor');
+const voiceSelect = document.getElementById('voiceSelect');
+
+// Resizer functionality
+const resizer = document.getElementById('resizer');
+const viewerPanel = document.getElementById('viewerPanel');
+const editorPanel = document.getElementById('editorPanel');
+let isResizing = false;
+
+resizer.addEventListener('mousedown', (e) => {
+  isResizing = true;
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isResizing) return;
+  const container = document.querySelector('.main-container');
+  const containerRect = container.getBoundingClientRect();
+  const percentage = ((e.clientX - containerRect.left) / containerRect.width) * 100;
+  if (percentage > 20 && percentage < 80) {
+    viewerPanel.style.flex = `0 0 ${percentage}%`;
+    editorPanel.style.flex = `0 0 ${100 - percentage - 1}%`;
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  isResizing = false;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+});
+
+// Touch support for resizer
+resizer.addEventListener('touchstart', (e) => {
+  isResizing = true;
+});
+
+document.addEventListener('touchmove', (e) => {
+  if (!isResizing) return;
+  const touch = e.touches[0];
+  const container = document.querySelector('.main-container');
+  const containerRect = container.getBoundingClientRect();
+  const percentage = ((touch.clientX - containerRect.left) / containerRect.width) * 100;
+  if (percentage > 20 && percentage < 80) {
+    viewerPanel.style.flex = `0 0 ${percentage}%`;
+    editorPanel.style.flex = `0 0 ${100 - percentage - 1}%`;
+  }
+});
+
+document.addEventListener('touchend', () => {
+  isResizing = false;
+});
+
+// Load PDF
+document.getElementById('pdfInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  
+  try {
+    const data = await file.arrayBuffer();
+    pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+    scale = 1.0;
+    drawings = {};
+    
+    showPdfControls(true);
+    await renderAllPages();
+    setStatus('pdfStatus', `PDF caricato - ${pdfDoc.numPages} pagine`);
+  } catch (err) {
+    setStatus('pdfStatus', 'Errore caricamento PDF');
+    console.error(err);
+  }
+});
+
+function showPdfControls(show) {
+  document.getElementById('emptyState').style.display = show ? 'none' : 'flex';
+  document.getElementById('deletePdfBtn').style.display = show ? 'inline-flex' : 'none';
+  document.getElementById('pdfControls').style.display = show ? 'flex' : 'none';
+  document.getElementById('highlightControls').style.display = show ? 'flex' : 'none';
+  document.getElementById('actionControls').style.display = show ? 'flex' : 'none';
+  document.getElementById('exportControls').style.display = show ? 'flex' : 'none';
+}
+
+function deletePdf() {
+  pdfDoc = null;
+  drawings = {};
+  pageCanvases = [];
+  viewer.innerHTML = '<div class="empty-state" id="emptyState"><span>📄</span><div>Carica un PDF per iniziare</div></div>';
+  document.getElementById('pdfInput').value = '';
+  showPdfControls(false);
+  setStatus('pdfStatus', 'PDF eliminato - Carica un nuovo PDF');
+  
+  // Reset drawing mode
+  if (isDrawingMode) toggleDrawing();
+}
+
+async function renderAllPages() {
+  if (!pdfDoc) return;
+  
+  // Clear viewer but keep structure
+  viewer.innerHTML = '';
+  pageCanvases = [];
+  
+  for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+    const page = await pdfDoc.getPage(pageNum);
+    const viewport = page.getViewport({ scale });
+    
+    // Create wrapper
+    const wrapper = document.createElement('div');
+    wrapper.className = 'page-wrapper';
+    wrapper.dataset.page = pageNum;
+    
+    // PDF Canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    wrapper.appendChild(canvas);
+    
+    // Text layer
+    const textLayer = document.createElement('div');
+    textLayer.className = 'text-layer';
+    textLayer.style.width = viewport.width + 'px';
+    textLayer.style.height = viewport.height + 'px';
+    
+    const textContent = await page.getTextContent();
+    textContent.items.forEach(item => {
+      if (!item.str) return;
+      const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+      const span = document.createElement('span');
+      span.textContent = item.str;
+      span.style.left = tx[4] + 'px';
+      span.style.top = (tx[5] - item.height * scale) + 'px';
+      span.style.fontSize = (item.height * scale) + 'px';
+      if (item.width > 0) span.style.width = (item.width * scale) + 'px';
+      textLayer.appendChild(span);
+    });
+    wrapper.appendChild(textLayer);
+    
+    // Drawing layer
+    const drawCanvas = document.createElement('canvas');
+    drawCanvas.className = 'drawing-layer';
+    drawCanvas.width = viewport.width;
+    drawCanvas.height = viewport.height;
+    drawCanvas.dataset.page = pageNum;
+    
+    // Restore drawings
+    if (drawings[pageNum]) {
+      const img = new Image();
+      img.onload = () => drawCanvas.getContext('2d').drawImage(img, 0, 0);
+      img.src = drawings[pageNum];
+    }
+    
+    // Drawing events
+    drawCanvas.addEventListener('mousedown', (e) => startDraw(e, drawCanvas));
+    drawCanvas.addEventListener('mousemove', (e) => draw(e, drawCanvas));
+    drawCanvas.addEventListener('mouseup', () => stopDraw(drawCanvas));
+    drawCanvas.addEventListener('mouseleave', () => stopDraw(drawCanvas));
+    drawCanvas.addEventListener('touchstart', (e) => startDraw(e, drawCanvas));
+    drawCanvas.addEventListener('touchmove', (e) => draw(e, drawCanvas));
+    drawCanvas.addEventListener('touchend', () => stopDraw(drawCanvas));
+    
+    wrapper.appendChild(drawCanvas);
+    viewer.appendChild(wrapper);
+    
+    pageCanvases.push({ canvas, drawCanvas, wrapper });
+  }
+  
+  document.getElementById('pageCount').textContent = `${pdfDoc.numPages} pagine`;
+  document.getElementById('zoomInfo').textContent = `${Math.round(scale * 100)}%`;
+}
+
+function zoomIn() { scale = Math.min(3, scale + 0.15); renderAllPages(); }
+function zoomOut() { scale = Math.max(0.3, scale - 0.15); renderAllPages(); }
+
+function fitWidth() {
+  if (!pdfDoc) return;
+  const containerWidth = viewer.clientWidth - 30;
+  pdfDoc.getPage(1).then(page => {
+    const viewport = page.getViewport({ scale: 1 });
+    scale = Math.max(0.3, Math.min(3, containerWidth / viewport.width));
+    renderAllPages();
+  });
+}
+
+// Drawing
+function toggleDrawing() {
+  isDrawingMode = !isDrawingMode;
+  const btn = document.getElementById('drawBtn');
+  btn.textContent = isDrawingMode ? '✏️ ON' : '✏️ Disegno';
+  btn.classList.toggle('active', isDrawingMode);
+  
+  document.querySelectorAll('.drawing-layer').forEach(c => c.classList.toggle('active', isDrawingMode));
+  document.querySelectorAll('.text-layer').forEach(t => t.classList.toggle('drawing-mode', isDrawingMode));
+  
+  ['penColor', 'penSize', 'clearDrawBtn'].forEach(id => {
+    document.getElementById(id).style.display = isDrawingMode ? 'inline' : 'none';
+  });
+}
+
+function startDraw(e, canvas) {
+  if (!isDrawingMode) return;
+  isDrawing = true;
+  currentDrawingCanvas = canvas;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
+  const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = document.getElementById('penColor').value;
+  ctx.lineWidth = document.getElementById('penSize').value;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+}
+
+function draw(e, canvas) {
+  if (!isDrawing || canvas !== currentDrawingCanvas) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
+  const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+  const ctx = canvas.getContext('2d');
+  ctx.lineTo(x, y);
+  ctx.stroke();
+}
+
+function stopDraw(canvas) {
+  if (isDrawing && canvas === currentDrawingCanvas) {
+    isDrawing = false;
+    canvas.getContext('2d').closePath();
+    const pageNum = parseInt(canvas.dataset.page);
+    drawings[pageNum] = canvas.toDataURL();
+    currentDrawingCanvas = null;
+  }
+}
+
+function clearAllDrawings() {
+  drawings = {};
+  document.querySelectorAll('.drawing-layer').forEach(c => {
+    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  });
+}
+
+// Export all pages
+function exportAll() {
+  if (!pdfDoc) return;
+  
+  pageCanvases.forEach(({ canvas, drawCanvas }, i) => {
+    const combined = document.createElement('canvas');
+    combined.width = canvas.width;
+    combined.height = canvas.height;
+    const ctx = combined.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    ctx.drawImage(drawCanvas, 0, 0);
+    
+    const link = document.createElement('a');
+    link.download = `pagina_${i + 1}.png`;
+    link.href = combined.toDataURL('image/png');
+    link.click();
+  });
+  
+  setStatus('pdfStatus', `Esportate ${pageCanvases.length} pagine`);
+}
+
+// Text extraction and import
+async function importAllText() {
+  if (!pdfDoc) return;
+  
+  let html = '<div><strong>— Documento importato —</strong></div><br>';
+  
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    const page = await pdfDoc.getPage(i);
+    const content = await page.getTextContent();
+    let text = '', lastY = null;
+    
+    content.items.forEach(item => {
+      const y = item.transform?.[5];
+      if (lastY !== null && Math.abs(y - lastY) > 8) text += '\n';
+      text += item.str || '';
+      if (item.str && !item.str.endsWith(' ')) text += ' ';
+      lastY = y;
+    });
+    
+    if (text.trim()) {
+      html += `<div><strong>— Pagina ${i} —</strong></div><div>${text.trim().replace(/\n/g, '<br>')}</div><br>`;
+    }
+  }
+  
+  editor.innerHTML = html;
+}
+
+function copyToEditor() {
+  const sel = window.getSelection();
+  const text = sel?.toString().trim();
+  if (!text) return setStatus('pdfStatus', 'Seleziona testo nel viewer');
+  
+  editor.innerHTML += `<div>${text.replace(/\n/g, '<br>')}</div>`;
+  sel.removeAllRanges();
+  setStatus('pdfStatus', 'Copiato nell\'editor');
+}
+
+function clearEditor() { editor.innerHTML = ''; }
+
+// Highlighting
+function highlight(className, target) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) return;
+  
+  const container = target === 'editor' ? editor : viewer;
+  if (!container.contains(range.commonAncestorContainer)) return;
+  
+  const span = document.createElement('span');
+  span.className = className;
+  try { range.surroundContents(span); }
+  catch { const c = range.extractContents(); span.appendChild(c); range.insertNode(span); }
+  sel.removeAllRanges();
+}
+
+function removeHighlight(target) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const container = target === 'editor' ? editor : viewer;
+  const classes = ['hl-yellow','hl-green','hl-blue','hl-pink','ul-red','ul-blue'];
+  
+  document.querySelectorAll(`${target === 'editor' ? '#editor' : '.text-layer'} span`).forEach(span => {
+    if (classes.some(c => span.classList.contains(c))) {
+      const parent = span.parentNode;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+      parent.normalize();
+    }
+  });
+  sel.removeAllRanges();
+}
+
+// TTS
+function loadVoices() {
+  const voices = speechSynthesis.getVoices();
+  voiceSelect.innerHTML = '';
+  const italian = voices.filter(v => v.lang.startsWith('it'));
+  const others = voices.filter(v => v.lang.startsWith('en')).slice(0, 3);
+  [...italian, ...others].forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name.substring(0, 20)} (${v.lang})`;
+    voiceSelect.appendChild(opt);
+  });
+}
+speechSynthesis.addEventListener('voiceschanged', loadVoices);
+loadVoices();
+
+document.getElementById('speedRange').addEventListener('input', (e) => {
+  document.getElementById('speedValue').textContent = parseFloat(e.target.value).toFixed(1) + 'x';
+});
+
+document.addEventListener('selectionchange', () => {
+  const sel = window.getSelection();
+  const text = sel?.toString().trim();
+  const inEditor = editor.contains(sel?.anchorNode);
+  document.getElementById('speakBtn').textContent = (inEditor && text) ? '▶ Selezione' : '▶ Leggi tutto';
+});
+
+function getSelectedEditorText() {
+  const sel = window.getSelection();
+  if (!sel || !editor.contains(sel.anchorNode)) return '';
+  return sel.toString().trim();
+}
+
+function prepareForTTS(text, isSelection) {
+  if (isSelection) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return [];
+    const range = sel.getRangeAt(0);
+    const fragment = range.extractContents();
+    
+    const container = document.createElement('span');
+    container.className = 'tts-container';
+    
+    const words = fragment.textContent.split(/(\s+)/);
+    wordsArray = [];
+    let idx = 0;
+    words.forEach(part => {
+      if (/^\s+$/.test(part)) container.appendChild(document.createTextNode(part));
+      else if (part) {
+        const span = document.createElement('span');
+        span.className = 'tts-word';
+        span.dataset.idx = idx;
+        span.textContent = part;
+        container.appendChild(span);
+        wordsArray.push(part);
+        idx++;
+      }
+    });
+    range.insertNode(container);
+    return wordsArray;
+  } else {
+    const words = editor.innerText.split(/(\s+)/);
+    wordsArray = [];
+    let html = '', idx = 0;
+    words.forEach(part => {
+      if (/^\s+$/.test(part)) html += part.replace(/\n/g, '<br>');
+      else if (part) {
+        html += `<span class="tts-word" data-idx="${idx}">${part}</span>`;
+        wordsArray.push(part);
+        idx++;
+      }
+    });
+    editor.innerHTML = html;
+    return wordsArray;
+  }
+}
+
+function highlightWord(idx) {
+  editor.querySelectorAll('.tts-word.tts-active').forEach(el => el.classList.remove('tts-active'));
+  const word = editor.querySelector(`[data-idx="${idx}"]`);
+  if (word) {
+    word.classList.add('tts-active');
+    word.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function cleanupTTS() {
+  editor.querySelectorAll('.tts-container').forEach(c => {
+    const parent = c.parentNode;
+    while (c.firstChild) {
+      if (c.firstChild.classList?.contains('tts-word')) {
+        parent.insertBefore(document.createTextNode(c.firstChild.textContent), c);
+        c.removeChild(c.firstChild);
+      } else parent.insertBefore(c.firstChild, c);
+    }
+    parent.removeChild(c);
+    parent.normalize();
+  });
+  editor.querySelectorAll('.tts-word').forEach(s => {
+    s.parentNode.replaceChild(document.createTextNode(s.textContent), s);
+  });
+  editor.normalize();
+}
+
+function speakText() {
+  stopTTS();
+  
+  const selectedText = getSelectedEditorText();
+  const isSelection = !!selectedText;
+  const text = selectedText || editor.innerText?.trim();
+  
+  if (!text) return setStatus('ttsStatus', 'Nessun testo');
+  
+  const words = prepareForTTS(text, isSelection);
+  if (words.length === 0) return;
+  
+  utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = parseFloat(document.getElementById('speedRange').value);
+  utterance.lang = 'it-IT';
+  
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find(v => v.name === voiceSelect.value) || voices.find(v => v.lang.startsWith('it'));
+  if (voice) utterance.voice = voice;
+  
+  let wordIdx = 0, fallbackTimer = null;
+  
+  utterance.onboundary = (e) => {
+    if (e.name === 'word' && wordIdx < words.length) {
+      highlightWord(wordIdx++);
+    }
+  };
+  
+  utterance.onstart = () => {
+    isPlaying = true; isPaused = false;
+    updateButtons();
+    setStatus('ttsStatus', 'Lettura...');
+    
+    setTimeout(() => {
+      if (wordIdx === 0 && isPlaying) {
+        const msPerWord = (text.length / words.length) * 55 / utterance.rate;
+        let i = 0;
+        fallbackTimer = setInterval(() => {
+          if (i < words.length) highlightWord(i++);
+          else clearInterval(fallbackTimer);
+        }, msPerWord);
+      }
+    }, 300);
+  };
+  
+  utterance.onpause = () => { isPaused = true; updateButtons(); setStatus('ttsStatus', 'Pausa'); if(fallbackTimer) clearInterval(fallbackTimer); };
+  utterance.onresume = () => { isPaused = false; updateButtons(); setStatus('ttsStatus', 'Lettura...'); };
+  utterance.onend = () => {
+    isPlaying = false; isPaused = false; updateButtons();
+    setStatus('ttsStatus', 'Completato');
+    if(fallbackTimer) clearInterval(fallbackTimer);
+    setTimeout(() => {
+      editor.querySelectorAll('.tts-active').forEach(el => el.classList.remove('tts-active'));
+      if (isSelection) cleanupTTS();
+    }, 800);
+  };
+  utterance.onerror = () => {
+    isPlaying = false; updateButtons();
+    setStatus('ttsStatus', 'Errore');
+    if(fallbackTimer) clearInterval(fallbackTimer);
+    cleanupTTS();
+  };
+  
+  speechSynthesis.speak(utterance);
+}
+
+function pauseTTS() { speechSynthesis.pause(); }
+function resumeTTS() { speechSynthesis.resume(); }
+function stopTTS() {
+  speechSynthesis.cancel();
+  isPlaying = false; isPaused = false; updateButtons();
+  editor.querySelectorAll('.tts-active').forEach(el => el.classList.remove('tts-active'));
+  cleanupTTS();
+  setStatus('ttsStatus', 'Stop');
+}
+
+function updateButtons() {
+  document.getElementById('pauseBtn').disabled = !isPlaying || isPaused;
+  document.getElementById('resumeBtn').disabled = !isPaused;
+  document.getElementById('stopBtn').disabled = !isPlaying && !isPaused;
+}
+
+function setStatus(id, msg) { 
+  document.getElementById(id).textContent = id === 'ttsStatus' ? `TTS: ${msg}` : msg; 
+}
+</script>
+</body>
+</html>
