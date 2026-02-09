@@ -81,8 +81,8 @@ App PDF DSA per studenti con DSA (Disturbi Specifici dell'Apprendimento). Import
 - Pannelli ridimensionabili
 
 ## Test Reports
-- /app/test_reports/iteration_1.json - 91.7% backend, 95% frontend (OCR fix pending)
-- OCR bug fixed after testing (ImageContent API)
+- /app/test_reports/iteration_1.json - 91.7% backend, 95% frontend (OCR fix)
+- /app/test_reports/iteration_2.json - 100% backend, 95% frontend (tutti i 4 bugfix verificati)
 
 ## Backlog / Task Futuri
 - (P1) Persistenza su Cloud (MongoDB) per annotazioni
